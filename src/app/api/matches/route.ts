@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { createMatch, listMatches } from '@/lib/server/store';
+import { createMatch, linkFixtureToMatch, listMatches } from '@/lib/server/store';
 import { createMatchSchema } from '@/lib/validation/schemas';
 import { requireAdmin } from '@/lib/auth/admin';
 
@@ -71,6 +71,10 @@ export async function POST(req: Request) {
         },
       },
     });
+
+    if (typeof body.fixtureId === 'string' && body.fixtureId) {
+      await linkFixtureToMatch(body.fixtureId, match.id).catch(() => {});
+    }
 
     return NextResponse.json({ match, scoringToken }, { status: 201 });
   } catch (err) {

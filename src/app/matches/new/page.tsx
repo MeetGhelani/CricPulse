@@ -3,8 +3,8 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, Copy, Play, Plus, Sliders, Trash2 } from 'lucide-react';
-import type { MatchConfig, MatchPreset, MatchRecord, Team } from '@/types/cricket';
+import { CheckCircle2, Copy, Play, Plus, Sliders, Trash2, Trophy } from 'lucide-react';
+import type { MatchConfig, MatchPreset, MatchRecord, Team, Tournament } from '@/types/cricket';
 import { createBaseConfig } from '@/lib/presets/default-presets';
 import { MatchConfigEditor } from '@/components/MatchConfigEditor';
 import { getOrCreateDeviceId, saveMatchLocal, saveScoringTokenLocal } from '@/lib/offline/idb';
@@ -37,9 +37,19 @@ function makeDefaultRoster(prefix: string, count: number): EditablePlayer[] {
 function NewMatchContent() {
   const searchParams = useSearchParams();
   const presetParam = searchParams.get('preset');
+  const tournamentParam = searchParams.get('tournamentId');
+  const fixtureParam = searchParams.get('fixtureId');
+  const teamAParam = searchParams.get('teamAId');
+  const teamBParam = searchParams.get('teamBId');
 
   const [presets, setPresets] = useState<MatchPreset[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [matchMode, setMatchMode] = useState<'independent' | 'tournament'>(
+    tournamentParam ? 'tournament' : 'independent'
+  );
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string>(tournamentParam ?? '');
+  const [selectedFixtureId, setSelectedFixtureId] = useState<string>(fixtureParam ?? '');
   const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const [config, setConfig] = useState<MatchConfig>(createBaseConfig());
   const [showAdvancedConfig, setShowAdvancedConfig] = useState(false);
@@ -66,23 +76,69 @@ function NewMatchContent() {
     Promise.all([
       fetch('/api/presets').then((r) => r.json()),
       fetch('/api/teams').then((r) => r.json()),
+      fetch('/api/tournaments').then((r) => r.json()),
     ])
-      .then(([pData, tData]) => {
+      .then(([pData, tData, trData]) => {
         const list: MatchPreset[] = pData.presets ?? [];
+        const loadedTeams: Team[] = tData.teams ?? [];
+        const loadedTournaments: Tournament[] = trData.tournaments ?? [];
         setPresets(list);
-        setTeams(tData.teams ?? []);
+        setTeams(loadedTeams);
+        setTournaments(loadedTournaments);
 
-        const initial =
+        let initialPreset =
           list.find((p) => p.id === presetParam) ??
           list.find((p) => p.id === 'preset-t20') ??
           list[0];
-        if (initial) {
-          setSelectedPresetId(initial.id);
-          setConfig(structuredClone(initial.config));
+
+        if (tournamentParam) {
+          const tr = loadedTournaments.find((x) => x.id === tournamentParam);
+          if (tr) {
+            if (tr.venueName) setVenueName(tr.venueName);
+            if (tr.defaultPresetId && !presetParam) {
+              const tp = list.find((p) => p.id === tr.defaultPresetId);
+              if (tp) initialPreset = tp;
+            }
+          }
+        }
+
+        if (initialPreset) {
+          setSelectedPresetId(initialPreset.id);
+          setConfig(structuredClone(initialPreset.config));
+        }
+
+        const buildRoster = (team: Team): EditablePlayer[] =>
+          team.players && team.players.length >= 2
+            ? team.players.map((p) => ({
+                name: p.name,
+                jerseyNumber: p.jerseyNumber ?? null,
+                playingRole: p.playingRole ?? 'All-rounder',
+                isCaptain: Boolean(p.isCaptain),
+                isWicketkeeper: Boolean(p.isWicketkeeper),
+                isPlayingXI: true,
+                isSubstitute: false,
+              }))
+            : makeDefaultRoster(team.shortName, 6);
+
+        if (teamAParam) {
+          const tA = loadedTeams.find((x) => x.id === teamAParam);
+          if (tA) {
+            setTeamAName(tA.name);
+            setTeamAShort(tA.shortName);
+            setTeamAPlayers(buildRoster(tA));
+          }
+        }
+        if (teamBParam) {
+          const tB = loadedTeams.find((x) => x.id === teamBParam);
+          if (tB) {
+            setTeamBName(tB.name);
+            setTeamBShort(tB.shortName);
+            setTeamBPlayers(buildRoster(tB));
+          }
         }
       })
       .catch(() => {});
-  }, [presetParam]);
+  }, [presetParam, tournamentParam, teamAParam, teamBParam]);
 
   const applyPreset = (id: string) => {
     setSelectedPresetId(id);
@@ -138,6 +194,10 @@ function NewMatchContent() {
           formatLabel: config.formatLabel,
           category: config.category,
           venueName,
+          tournamentId:
+            matchMode === 'tournament' && selectedTournamentId ? selectedTournamentId : undefined,
+          fixtureId:
+            matchMode === 'tournament' && selectedFixtureId ? selectedFixtureId : undefined,
           tossWinnerSide,
           tossDecision,
           config,
@@ -251,6 +311,74 @@ function NewMatchContent() {
           <Sliders className="w-4 h-4 text-[var(--cp-primary)]" />
           {showAdvancedConfig ? 'Hide Rules' : 'Customize Rules'}
         </Button>
+      </div>
+
+      {/* Match Mode: Single Independent vs Use Tournament Data */}
+      <div className="cp-card p-4 sm:p-5 space-y-3">
+        <div className="text-xs font-bold uppercase tracking-wider text-[var(--cp-text-muted)]">
+          Match Type
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setMatchMode('independent');
+              setSelectedTournamentId('');
+              setSelectedFixtureId('');
+            }}
+            className={`min-h-[52px] px-4 py-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+              matchMode === 'independent'
+                ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] border-transparent'
+                : 'bg-[var(--cp-surface-2)] border-[var(--cp-border)] text-[var(--cp-text)]'
+            }`}
+          >
+            <div className="font-bold text-sm">Single Match (Independent)</div>
+            <div className="text-[11px] opacity-85">
+              Standalone match — does not affect any tournament standings.
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMatchMode('tournament')}
+            className={`min-h-[52px] px-4 py-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+              matchMode === 'tournament'
+                ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] border-transparent'
+                : 'bg-[var(--cp-surface-2)] border-[var(--cp-border)] text-[var(--cp-text)]'
+            }`}
+          >
+            <div className="font-bold text-sm flex items-center gap-1.5">
+              <Trophy className="w-4 h-4" /> Use Tournament Data
+            </div>
+            <div className="text-[11px] opacity-85">
+              Pull registered teams, players, venue & preset from a tournament.
+            </div>
+          </button>
+        </div>
+
+        {matchMode === 'tournament' && (
+          <div className="pt-2 space-y-1.5">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
+              Select Tournament
+            </span>
+            <Select
+              ariaLabel="Select Tournament"
+              value={selectedTournamentId}
+              onChange={(trId) => {
+                setSelectedTournamentId(trId);
+                setSelectedFixtureId('');
+                const tr = tournaments.find((x) => x.id === trId);
+                if (tr?.venueName) setVenueName(tr.venueName);
+                if (tr?.defaultPresetId) applyPreset(tr.defaultPresetId);
+              }}
+              placeholder="Choose a tournament..."
+              options={tournaments.map((tr) => ({
+                value: tr.id,
+                label: tr.name,
+                sublabel: `${tr.teamIds.length} teams`,
+              }))}
+            />
+          </div>
+        )}
       </div>
 
       {/* Step 1: Preset Selection */}
@@ -378,20 +506,31 @@ function NewMatchContent() {
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--cp-text-muted)]">
                 Team {t.side}
               </span>
-              {teams.length > 0 && (
-                <Select
-                  ariaLabel={`Load saved team for Team ${t.side}`}
-                  value=""
-                  placeholder="Load saved team..."
-                  className="w-48"
-                  onChange={(val) => applySavedTeam(t.side, val)}
-                  options={teams.map((st) => ({
-                    value: st.id,
-                    label: st.name,
-                    sublabel: st.shortName,
-                  }))}
-                />
-              )}
+              {(() => {
+                const activeTournament =
+                  matchMode === 'tournament' && selectedTournamentId
+                    ? tournaments.find((tr) => tr.id === selectedTournamentId)
+                    : null;
+                const selectableTeams = activeTournament
+                  ? teams.filter((st) => activeTournament.teamIds.includes(st.id))
+                  : teams;
+                return selectableTeams.length > 0 ? (
+                  <Select
+                    ariaLabel={`Load saved team for Team ${t.side}`}
+                    value=""
+                    placeholder={
+                      activeTournament ? 'Pick tournament team...' : 'Load saved team...'
+                    }
+                    className="w-48"
+                    onChange={(val) => applySavedTeam(t.side, val)}
+                    options={selectableTeams.map((st) => ({
+                      value: st.id,
+                      label: st.name,
+                      sublabel: `${st.shortName} • ${st.players?.length ?? 0}p`,
+                    }))}
+                  />
+                ) : null;
+              })()}
             </div>
 
             <div className="grid grid-cols-3 gap-3 text-sm">

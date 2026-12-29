@@ -431,9 +431,34 @@ export interface Tournament {
   startDate?: string;
   endDate?: string;
   venueName?: string;
+  defaultPresetId?: string;
   status: 'upcoming' | 'ongoing' | 'completed';
   teamIds: string[];
   pointsForWin: number;
   pointsForTie: number;
   pointsForNoResult: number;
+}
+
+export interface TournamentFixture {
+  id: string;
+  tournamentId: string;
+  matchId?: string;
+  stage: 'group' | 'league' | 'semi_final' | 'final';
+  roundNumber: number;
+  teamAId: string;
+  teamBId: string;
+  scheduledAt?: string;
+  venueName?: string;
+  status: 'scheduled' | 'live' | 'completed';
+}
+
+export interface TournamentStandingRow {
+  teamId: string;
+  teamName: string;
+  shortName: string;
+  played: number;
+  won: number;
+  lost: number;
+  tied: number;
+  points: number;
 }

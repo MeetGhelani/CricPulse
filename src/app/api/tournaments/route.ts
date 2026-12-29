@@ -19,9 +19,10 @@ export async function POST(req: Request) {
   const tournament = await createTournament({
     name: String(body.name).trim(),
     format: body.format || 'league',
-    startDate: body.startDate,
-    endDate: body.endDate,
-    venueName: body.venueName,
+    startDate: body.startDate || undefined,
+    endDate: body.endDate || undefined,
+    venueName: body.venueName || undefined,
+    defaultPresetId: body.defaultPresetId || undefined,
     status: body.status || 'upcoming',
     teamIds: Array.isArray(body.teamIds) ? body.teamIds : [],
     pointsForWin: Number(body.pointsForWin ?? 2),

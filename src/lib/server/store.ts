@@ -12,6 +12,8 @@ import type {
   Player,
   Team,
   Tournament,
+  TournamentFixture,
+  TournamentStandingRow,
   Venue,
 } from '@/types/cricket';
 import { DEFAULT_PRESETS } from '@/lib/presets/default-presets';
@@ -505,20 +507,28 @@ export async function deleteVenue(id: string): Promise<boolean> {
 export async function listTournaments(): Promise<Tournament[]> {
   const sb = getSupabaseAdminClient();
   if (sb) {
-    const { data, error } = await sb.from('tournaments').select('*').order('created_at', { ascending: false });
+    const { data, error } = await sb
+      .from('tournaments')
+      .select('*, tournament_teams(team_id)')
+      .order('created_at', { ascending: false });
     if (!error && data) {
-      return data.map((t) => ({
-        id: t.id,
-        name: t.name,
-        format: t.format,
-        startDate: t.start_date ?? undefined,
-        endDate: t.end_date ?? undefined,
-        status: t.status,
-        teamIds: [],
-        pointsForWin: Number(t.rules?.pointsForWin ?? 2),
-        pointsForTie: Number(t.rules?.pointsForTie ?? 1),
-        pointsForNoResult: Number(t.rules?.pointsForNoResult ?? 1),
-      }));
+      return data.map((t) => {
+        const tt = (t.tournament_teams ?? []) as Array<{ team_id: string }>;
+        return {
+          id: t.id,
+          name: t.name,
+          format: t.format,
+          startDate: t.start_date ?? undefined,
+          endDate: t.end_date ?? undefined,
+          venueName: t.rules?.venueName ?? undefined,
+          defaultPresetId: t.rules?.defaultPresetId ?? undefined,
+          status: t.status,
+          teamIds: tt.map((x) => x.team_id),
+          pointsForWin: Number(t.rules?.pointsForWin ?? 2),
+          pointsForTie: Number(t.rules?.pointsForTie ?? 1),
+          pointsForNoResult: Number(t.rules?.pointsForNoResult ?? 1),
+        };
+      });
     }
   }
   return readLocalDB().tournaments;
@@ -537,6 +547,8 @@ export async function createTournament(input: Omit<Tournament, 'id'>): Promise<T
         end_date: t.endDate ?? null,
         status: t.status,
         rules: {
+          venueName: t.venueName ?? null,
+          defaultPresetId: t.defaultPresetId ?? null,
           pointsForWin: t.pointsForWin,
           pointsForTie: t.pointsForTie,
           pointsForNoResult: t.pointsForNoResult,
@@ -564,6 +576,210 @@ export async function deleteTournament(id: string): Promise<boolean> {
   if (db.tournaments.length === before) return false;
   writeLocalDB(db);
   return true;
+}
+
+export async function getTournamentDetail(id: string): Promise<{
+  tournament: Tournament;
+  teams: Team[];
+  fixtures: TournamentFixture[];
+  matches: MatchRecord[];
+  standings: TournamentStandingRow[];
+} | null> {
+  const [allTournaments, allTeams, allMatches] = await Promise.all([
+    listTournaments(),
+    listTeams(),
+    listMatches(),
+  ]);
+  const tournament = allTournaments.find((t) => t.id === id);
+  if (!tournament) return null;
+
+  const teamIdSet = new Set(tournament.teamIds);
+  const teams = allTeams.filter((t) => teamIdSet.has(t.id));
+  const matches = allMatches.filter((m) => m.tournamentId === id);
+
+  let fixtures: TournamentFixture[] = [];
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { data } = await sb
+      .from('tournament_fixtures')
+      .select('*')
+      .eq('tournament_id', id)
+      .order('round_number', { ascending: true });
+    if (data) {
+      fixtures = data.map((f) => ({
+        id: f.id,
+        tournamentId: f.tournament_id,
+        matchId: f.match_id ?? undefined,
+        stage: f.stage ?? 'league',
+        roundNumber: f.round_number ?? 1,
+        teamAId: f.team_a_id ?? '',
+        teamBId: f.team_b_id ?? '',
+        scheduledAt: f.scheduled_at ?? undefined,
+        status: f.status ?? 'scheduled',
+      }));
+    }
+  }
+
+  // Compute standings strictly from completed matches belonging to this tournament
+  const table = new Map<string, TournamentStandingRow>();
+  for (const t of teams) {
+    table.set(t.id, {
+      teamId: t.id,
+      teamName: t.name,
+      shortName: t.shortName,
+      played: 0,
+      won: 0,
+      lost: 0,
+      tied: 0,
+      points: 0,
+    });
+  }
+
+  for (const m of matches) {
+    if (m.status !== 'completed') continue;
+    const rowA = teams.find((t) => t.name === m.teams.A.name);
+    const rowB = teams.find((t) => t.name === m.teams.B.name);
+    const sA = rowA ? table.get(rowA.id) : undefined;
+    const sB = rowB ? table.get(rowB.id) : undefined;
+    if (sA) sA.played += 1;
+    if (sB) sB.played += 1;
+    if (m.winnerSide === 'A') {
+      if (sA) {
+        sA.won += 1;
+        sA.points += tournament.pointsForWin;
+      }
+      if (sB) sB.lost += 1;
+    } else if (m.winnerSide === 'B') {
+      if (sB) {
+        sB.won += 1;
+        sB.points += tournament.pointsForWin;
+      }
+      if (sA) sA.lost += 1;
+    } else {
+      if (sA) {
+        sA.tied += 1;
+        sA.points += tournament.pointsForTie;
+      }
+      if (sB) {
+        sB.tied += 1;
+        sB.points += tournament.pointsForTie;
+      }
+    }
+  }
+
+  const standings = Array.from(table.values()).sort(
+    (a, b) => b.points - a.points || b.won - a.won || a.teamName.localeCompare(b.teamName)
+  );
+
+  return { tournament, teams, fixtures, matches, standings };
+}
+
+export async function addTeamToTournament(
+  tournamentId: string,
+  teamId: string
+): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb
+      .from('tournament_teams')
+      .upsert({ tournament_id: tournamentId, team_id: teamId }, { onConflict: 'tournament_id,team_id' });
+    return !error;
+  }
+  const db = readLocalDB();
+  const tr = db.tournaments.find((t) => t.id === tournamentId);
+  if (!tr) return false;
+  if (!tr.teamIds.includes(teamId)) {
+    tr.teamIds = [...tr.teamIds, teamId];
+    writeLocalDB(db);
+  }
+  return true;
+}
+
+export async function removeTeamFromTournament(
+  tournamentId: string,
+  teamId: string
+): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb
+      .from('tournament_teams')
+      .delete()
+      .eq('tournament_id', tournamentId)
+      .eq('team_id', teamId);
+    return !error;
+  }
+  const db = readLocalDB();
+  const tr = db.tournaments.find((t) => t.id === tournamentId);
+  if (!tr) return false;
+  tr.teamIds = tr.teamIds.filter((id) => id !== teamId);
+  writeLocalDB(db);
+  return true;
+}
+
+export async function createTournamentFixture(
+  tournamentId: string,
+  input: {
+    teamAId: string;
+    teamBId: string;
+    stage?: TournamentFixture['stage'];
+    scheduledAt?: string;
+  }
+): Promise<TournamentFixture | null> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { data, error } = await sb
+      .from('tournament_fixtures')
+      .insert({
+        tournament_id: tournamentId,
+        team_a_id: input.teamAId,
+        team_b_id: input.teamBId,
+        stage: input.stage ?? 'league',
+        scheduled_at: input.scheduledAt ?? null,
+        status: 'scheduled',
+      })
+      .select()
+      .single();
+    if (!error && data) {
+      return {
+        id: data.id,
+        tournamentId: data.tournament_id,
+        matchId: data.match_id ?? undefined,
+        stage: data.stage,
+        roundNumber: data.round_number ?? 1,
+        teamAId: data.team_a_id,
+        teamBId: data.team_b_id,
+        scheduledAt: data.scheduled_at ?? undefined,
+        status: data.status,
+      };
+    }
+  }
+  return null;
+}
+
+export async function deleteTournamentFixture(
+  tournamentId: string,
+  fixtureId: string
+): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb
+      .from('tournament_fixtures')
+      .delete()
+      .eq('id', fixtureId)
+      .eq('tournament_id', tournamentId);
+    return !error;
+  }
+  return false;
+}
+
+export async function linkFixtureToMatch(fixtureId: string, matchId: string): Promise<void> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    await sb
+      .from('tournament_fixtures')
+      .update({ match_id: matchId, status: 'live' })
+      .eq('id', fixtureId);
+  }
 }
 
 // ============================================================================
