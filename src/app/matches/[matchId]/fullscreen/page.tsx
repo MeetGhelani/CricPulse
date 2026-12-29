@@ -251,29 +251,31 @@ export default function FullscreenScoreboardPage({
 
   return (
     <div
-      className="min-h-screen p-5 sm:p-10 flex flex-col justify-between transition-colors duration-200"
+      className="min-h-screen p-3.5 sm:p-8 lg:p-10 flex flex-col justify-between gap-3 sm:gap-4 transition-colors duration-200"
       style={{ backgroundColor: t.bg, color: t.text }}
     >
       <CelebrationOverlay deliveries={match.deliveries} />
       {/* Top Bar */}
       <div
-        className="flex items-center justify-between border-b pb-4 gap-3"
+        className="flex items-start sm:items-center justify-between border-b pb-3 sm:pb-4 gap-2 sm:gap-3"
         style={{ borderColor: t.border }}
       >
-        <div className="flex items-center gap-3 flex-wrap min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <CricPulseLogo showWordmark={false} size="sm" />
-          <span
-            className="px-3 py-1 rounded font-black text-xs sm:text-sm uppercase shrink-0"
-            style={{ backgroundColor: t.accent, color: t.accentFg }}
-          >
-            {match.config.formatLabel || 'LIVE CRICKET'}
-          </span>
-          <div className="min-w-0">
-            <div className="text-lg sm:text-2xl font-bold tracking-tight truncate">
-              {match.name}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className="px-2 py-0.5 sm:px-3 sm:py-1 rounded font-black text-[10px] sm:text-sm uppercase shrink-0"
+                style={{ backgroundColor: t.accent, color: t.accentFg }}
+              >
+                {match.config.formatLabel || 'LIVE'}
+              </span>
+              <span className="text-sm sm:text-2xl font-bold tracking-tight truncate">
+                {match.name}
+              </span>
             </div>
             {prefs.showVenueToss && (
-              <div className="text-xs sm:text-sm font-medium truncate" style={{ color: t.muted }}>
+              <div className="text-[11px] sm:text-sm font-medium truncate mt-0.5" style={{ color: t.muted }}>
                 {match.venueName ? `${match.venueName} • ` : ''}
                 {tossWinnerTeam.shortName} chose to {match.tossDecision ?? 'bat'}
               </div>
@@ -435,19 +437,19 @@ export default function FullscreenScoreboardPage({
       </div>
 
       {/* Main Score & Crease */}
-      <div className="my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <div className="lg:col-span-6 space-y-4">
+      <div className="my-auto py-2 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center">
+        <div className="lg:col-span-6 space-y-2 sm:space-y-4">
           <div
-            className="text-2xl sm:text-3xl font-extrabold uppercase tracking-wide"
+            className="text-base sm:text-2xl lg:text-3xl font-extrabold uppercase tracking-wide"
             style={{ color: t.accent2 ?? t.accent }}
           >
             {battingTeam.name} ({battingTeam.shortName})
           </div>
-          <div className="text-7xl sm:text-8xl lg:text-9xl font-black tabular-nums tracking-tighter leading-none">
+          <div className="text-5xl sm:text-8xl lg:text-9xl font-black tabular-nums tracking-tighter leading-none">
             {inn ? `${inn.totalRuns}/${inn.totalWickets}` : '0/0'}
           </div>
           <div
-            className="text-2xl sm:text-3xl font-mono font-bold tabular-nums"
+            className="text-base sm:text-2xl lg:text-3xl font-mono font-bold tabular-nums"
             style={{ color: t.muted }}
           >
             Overs: {inn?.oversDisplay ?? '0.0'} / {match.config.oversPerInnings ?? '∞'} • CRR:{' '}
@@ -458,7 +460,7 @@ export default function FullscreenScoreboardPage({
           </div>
           {(prefs.showPartnershipExtras || (prefs.showProjectedScore && projectedScore !== null)) && (
             <div
-              className="flex flex-wrap items-center gap-x-5 gap-y-1 text-base sm:text-xl font-semibold tabular-nums"
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-lg lg:text-xl font-semibold tabular-nums"
               style={{ color: t.muted }}
             >
               {prefs.showPartnershipExtras && activePartnership && (
@@ -482,7 +484,7 @@ export default function FullscreenScoreboardPage({
             </div>
           )}
           {prefs.showLastWicket && lastWicket && (
-            <div className="text-sm sm:text-base font-semibold" style={{ color: t.muted }}>
+            <div className="text-xs sm:text-base font-semibold" style={{ color: t.muted }}>
               Last Wicket:{' '}
               <strong style={{ color: t.danger }}>
                 {lastWicket.dismissedPlayerName}{' '}
@@ -493,14 +495,14 @@ export default function FullscreenScoreboardPage({
           )}
           {prefs.showDoubleTrouble && activeDt && (
             <div
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-sm sm:text-base font-bold"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-base font-bold"
               style={{
                 backgroundColor: t.surface,
                 borderColor: t.accent,
                 color: t.text,
               }}
             >
-              <Zap className="w-4 h-4 shrink-0" style={{ color: t.accent }} />
+              <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" style={{ color: t.accent }} />
               <span>
                 Double Trouble Over {activeDt.overNumber}: Raw {activeDt.rawRuns} / Target{' '}
                 {activeDt.targetRuns} • Wkts {activeDt.qualifyingWickets} (-
@@ -509,14 +511,14 @@ export default function FullscreenScoreboardPage({
             </div>
           )}
           {prevInn && (
-            <div className="text-base sm:text-lg font-semibold" style={{ color: t.muted }}>
+            <div className="text-xs sm:text-lg font-semibold" style={{ color: t.muted }}>
               1st Innings: {match.teams[prevInn.battingSide].name} {prevInn.totalRuns}/
               {prevInn.totalWickets} ({prevInn.oversDisplay} ov)
             </div>
           )}
           {inn?.targetRuns !== null && inn?.targetRuns !== undefined && !state.resultSummary && (
             <div
-              className="inline-block px-4 py-2.5 rounded-xl border text-xl sm:text-2xl font-extrabold tabular-nums"
+              className="inline-block px-3.5 py-2 rounded-xl border text-sm sm:text-2xl font-extrabold tabular-nums"
               style={{
                 backgroundColor: t.surface,
                 borderColor: t.accent,
@@ -530,19 +532,19 @@ export default function FullscreenScoreboardPage({
             </div>
           )}
           {state.resultSummary && (
-            <div className="text-2xl sm:text-4xl font-black" style={{ color: t.success }}>
+            <div className="text-lg sm:text-4xl font-black" style={{ color: t.success }}>
               {state.resultSummary}
             </div>
           )}
         </div>
 
         <div
-          className="lg:col-span-6 space-y-6 rounded-2xl border p-7 sm:p-9"
+          className="lg:col-span-6 space-y-4 sm:space-y-6 rounded-2xl border p-4 sm:p-8 lg:p-9"
           style={{ backgroundColor: t.surface, borderColor: t.border }}
         >
-          <div className="space-y-4">
+          <div className="space-y-2.5 sm:space-y-4">
             <div
-              className="text-xs sm:text-sm font-bold uppercase tracking-widest"
+              className="text-[11px] sm:text-sm font-bold uppercase tracking-widest"
               style={{ color: t.muted }}
             >
               On Crease
@@ -550,7 +552,7 @@ export default function FullscreenScoreboardPage({
             {[striker, nonStriker].map((b, i) =>
               b ? (
                 <div key={b.playerId} className="space-y-0.5">
-                  <div className="flex items-center justify-between gap-4 text-2xl sm:text-3xl">
+                  <div className="flex items-center justify-between gap-3 text-base sm:text-2xl lg:text-3xl">
                     <span className="font-bold truncate">
                       {b.name} {i === 0 ? '*' : ''}
                     </span>
@@ -559,14 +561,14 @@ export default function FullscreenScoreboardPage({
                       style={{ color: t.accent }}
                     >
                       {b.runs}{' '}
-                      <span className="text-lg sm:text-xl font-semibold" style={{ color: t.muted }}>
+                      <span className="text-xs sm:text-lg lg:text-xl font-semibold" style={{ color: t.muted }}>
                         ({b.balls})
                       </span>
                     </span>
                   </div>
                   {prefs.showBatterSecondaryStats && (
                     <div
-                      className="text-xs sm:text-sm font-mono tabular-nums text-right"
+                      className="text-[11px] sm:text-sm font-mono tabular-nums text-right"
                       style={{ color: t.muted }}
                     >
                       {b.fours}×4 • {b.sixes}×6 • SR {b.strikeRate.toFixed(1)}
@@ -577,27 +579,27 @@ export default function FullscreenScoreboardPage({
             )}
           </div>
 
-          <div className="pt-5 border-t space-y-3" style={{ borderColor: t.border }}>
+          <div className="pt-3 sm:pt-5 border-t space-y-2 sm:space-y-3" style={{ borderColor: t.border }}>
             <div
-              className="text-xs sm:text-sm font-bold uppercase tracking-widest"
+              className="text-[11px] sm:text-sm font-bold uppercase tracking-widest"
               style={{ color: t.muted }}
             >
               Bowling ({bowlingTeam.shortName})
             </div>
             {bowler ? (
               <div className="space-y-0.5">
-                <div className="flex items-center justify-between gap-4 text-2xl sm:text-3xl">
+                <div className="flex items-center justify-between gap-3 text-base sm:text-2xl lg:text-3xl">
                   <span className="font-bold truncate">{bowler.name}</span>
                   <span className="font-mono font-black tabular-nums shrink-0">
                     {bowler.wickets}-{bowler.runsConceded}{' '}
-                    <span className="text-lg sm:text-xl font-semibold" style={{ color: t.muted }}>
+                    <span className="text-xs sm:text-lg lg:text-xl font-semibold" style={{ color: t.muted }}>
                       ({bowler.oversDisplay})
                     </span>
                   </span>
                 </div>
                 {prefs.showBowlerEconomy && (
                   <div
-                    className="text-xs sm:text-sm font-mono tabular-nums text-right"
+                    className="text-[11px] sm:text-sm font-mono tabular-nums text-right"
                     style={{ color: t.muted }}
                   >
                     Econ {bowler.economy.toFixed(2)} • Maidens {bowler.maidens}
@@ -605,7 +607,7 @@ export default function FullscreenScoreboardPage({
                 )}
               </div>
             ) : (
-              <div className="text-lg" style={{ color: t.muted }}>
+              <div className="text-sm sm:text-lg" style={{ color: t.muted }}>
                 —
               </div>
             )}
@@ -613,33 +615,35 @@ export default function FullscreenScoreboardPage({
         </div>
       </div>
 
-      {/* Bottom Recent Balls */}
+      {/* Bottom Recent Balls (Fixed label, horizontally scrollable balls) */}
       {prefs.showRecentBalls && (
         <div
-          className="border-t pt-5 flex items-center gap-3 overflow-x-auto"
+          className="border-t pt-3 sm:pt-5 flex items-center gap-2.5 sm:gap-3"
           style={{ borderColor: t.border }}
         >
           <span
-            className="text-xs sm:text-sm font-bold uppercase tracking-widest mr-2 shrink-0"
+            className="text-[11px] sm:text-sm font-bold uppercase tracking-widest shrink-0"
             style={{ color: t.muted }}
           >
             Recent
           </span>
-          {(inn?.recentBalls ?? []).slice(-12).map((b) => (
-            <span
-              key={b.deliveryId}
-              className="min-w-11 h-11 px-3 rounded-lg flex items-center justify-center font-mono text-base font-black shrink-0 border"
-              style={
-                b.isWicket
-                  ? { backgroundColor: t.danger, color: '#FFFFFF', borderColor: 'transparent' }
-                  : b.isBoundary
-                    ? { backgroundColor: t.accent, color: t.accentFg, borderColor: 'transparent' }
-                    : { backgroundColor: t.surface, color: t.text, borderColor: t.border }
-              }
-            >
-              {b.label}
-            </span>
-          ))}
+          <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto flex-1 min-w-0 py-0.5">
+            {(inn?.recentBalls ?? []).slice(-12).map((b) => (
+              <span
+                key={b.deliveryId}
+                className="min-w-9 h-9 sm:min-w-11 sm:h-11 px-2.5 sm:px-3 rounded-lg flex items-center justify-center font-mono text-xs sm:text-base font-black shrink-0 border"
+                style={
+                  b.isWicket
+                    ? { backgroundColor: t.danger, color: '#FFFFFF', borderColor: 'transparent' }
+                    : b.isBoundary
+                      ? { backgroundColor: t.accent, color: t.accentFg, borderColor: 'transparent' }
+                      : { backgroundColor: t.surface, color: t.text, borderColor: t.border }
+                }
+              >
+                {b.label}
+              </span>
+            ))}
+          </div>
         </div>
       )}
     </div>

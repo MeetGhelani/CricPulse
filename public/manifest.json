@@ -4,8 +4,8 @@
   "description": "Configurable cricket match scoring, live scoreboards, and offline-resilient match management.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#111923",
-  "theme_color": "#C4900A",
+  "background_color": "#0B0B1F",
+  "theme_color": "#13132E",
   "orientation": "any",
   "icons": [
     {

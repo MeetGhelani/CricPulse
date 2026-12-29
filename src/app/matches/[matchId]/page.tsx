@@ -198,25 +198,27 @@ export default function PublicMatchPage({ params }: { params: Promise<{ matchId:
           </div>
         )}
 
-        {/* Recent Balls */}
-        <div className="flex items-center gap-2 overflow-x-auto pt-3 border-t border-[var(--cp-border)]">
-          <span className="text-xs uppercase tracking-wider text-[var(--cp-text-muted)] mr-1 shrink-0">
-            Recent:
+        {/* Recent Balls (Fixed label, horizontally scrollable balls) */}
+        <div className="flex items-center gap-2 pt-3 border-t border-[var(--cp-border)]">
+          <span className="text-xs uppercase tracking-wider text-[var(--cp-text-muted)] shrink-0">
+            Recent
           </span>
-          {(inn?.recentBalls ?? []).map((b) => (
-            <span
-              key={b.deliveryId}
-              className={`min-w-8 h-8 px-2 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
-                b.isWicket
-                  ? 'bg-[var(--cp-danger)] text-white'
-                  : b.isBoundary
-                    ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]'
-                    : 'bg-[var(--cp-surface-2)] text-[var(--cp-text)] border border-[var(--cp-border)]'
-              }`}
-            >
-              {b.label}
-            </span>
-          ))}
+          <div className="flex items-center gap-2 overflow-x-auto flex-1 min-w-0 py-0.5">
+            {(inn?.recentBalls ?? []).map((b) => (
+              <span
+                key={b.deliveryId}
+                className={`min-w-8 h-8 px-2 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
+                  b.isWicket
+                    ? 'bg-[var(--cp-danger)] text-white'
+                    : b.isBoundary
+                      ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]'
+                      : 'bg-[var(--cp-surface-2)] text-[var(--cp-text)] border border-[var(--cp-border)]'
+                }`}
+              >
+                {b.label}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 

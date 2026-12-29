@@ -790,29 +790,31 @@ function ScorerContent({ matchId }: { matchId: string }) {
             </div>
           </div>
 
-          {/* Recent Deliveries Horizontal Sequence */}
-          <div className="cp-card p-3 flex items-center gap-2 overflow-x-auto">
+          {/* Recent Deliveries (Fixed label, horizontally scrollable balls) */}
+          <div className="cp-card p-3 flex items-center gap-2.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--cp-text-muted)] shrink-0">
               Recent
             </span>
-            {(inn?.recentBalls ?? []).length === 0 ? (
-              <span className="text-xs text-[var(--cp-text-muted)]">No balls bowled yet</span>
-            ) : (
-              (inn?.recentBalls ?? []).slice(-12).map((b) => (
-                <span
-                  key={b.deliveryId}
-                  className={`min-w-9 h-9 px-2 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
-                    b.isWicket
-                      ? 'bg-[var(--cp-danger)] text-white'
-                      : b.isBoundary
-                        ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]'
-                        : 'bg-[var(--cp-surface-2)] text-[var(--cp-text)] border border-[var(--cp-border)]'
-                  }`}
-                >
-                  {b.label}
-                </span>
-              ))
-            )}
+            <div className="flex items-center gap-2 overflow-x-auto flex-1 min-w-0 py-0.5">
+              {(inn?.recentBalls ?? []).length === 0 ? (
+                <span className="text-xs text-[var(--cp-text-muted)]">No balls bowled yet</span>
+              ) : (
+                (inn?.recentBalls ?? []).slice(-12).map((b) => (
+                  <span
+                    key={b.deliveryId}
+                    className={`min-w-9 h-9 px-2 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
+                      b.isWicket
+                        ? 'bg-[var(--cp-danger)] text-white'
+                        : b.isBoundary
+                          ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]'
+                          : 'bg-[var(--cp-surface-2)] text-[var(--cp-text)] border border-[var(--cp-border)]'
+                    }`}
+                  >
+                    {b.label}
+                  </span>
+                ))
+              )}
+            </div>
           </div>
         </div>
 

@@ -32,6 +32,10 @@ function applyThemeToDOM(theme: ThemeOption) {
   for (const [k, v] of Object.entries(theme.vars)) {
     root.style.setProperty(k, v);
   }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', theme.vars['--cp-surface'] || theme.vars['--cp-bg']);
+  }
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

@@ -25,9 +25,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#6A00FF',
+  themeColor: '#13132E',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 const themeInitScript = `
@@ -41,6 +42,8 @@ const themeInitScript = `
     root.setAttribute('data-theme', found.id);
     root.setAttribute('data-mode', found.mode);
     Object.keys(found.vars).forEach(function(k){ root.style.setProperty(k, found.vars[k]); });
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', found.vars['--cp-surface'] || found.vars['--cp-bg']);
   } catch (e) {}
 })();
 `;
