@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import type { Player, Team } from '@/types/cricket';
 import { Button } from '@/components/ui/Button';
-import { Select } from '@/components/ui/Select';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { DeleteConfirmDialog } from '@/components/ui/DeleteConfirmDialog';
 import { AdminGuard } from '@/components/AdminGuard';
@@ -25,9 +24,10 @@ function TeamsContent() {
   const [color, setColor] = useState('#C2410C');
   const [deleteTarget, setDeleteTarget] = useState<Team | null>(null);
   const [rosterTeamId, setRosterTeamId] = useState<string | null>(null);
-  const [selectedPlayerId, setSelectedPlayerId] = useState('');
+  const [playerSearch, setPlayerSearch] = useState('');
   const [newPlayerName, setNewPlayerName] = useState('');
   const [rosterBusy, setRosterBusy] = useState(false);
+  const [togglingIds, setTogglingIds] = useState<Record<string, boolean>>({});
 
   const load = async () => {
     const [tRes, pRes] = await Promise.all([fetch('/api/teams'), fetch('/api/players')]);
@@ -65,19 +65,36 @@ function TeamsContent() {
     await load();
   };
 
-  const handleAddExistingPlayer = async () => {
-    if (!rosterTeamId || !selectedPlayerId) return;
-    setRosterBusy(true);
+  const handleTogglePlayer = async (team: Team, player: Player, isMember: boolean) => {
+    setTogglingIds((prev) => ({ ...prev, [player.id]: true }));
+    // Optimistic update so ticking checkboxes feels instant
+    setTeams((prev) =>
+      prev.map((t) => {
+        if (t.id !== team.id) return t;
+        const current = t.players ?? [];
+        return {
+          ...t,
+          players: isMember
+            ? current.filter((p) => p.id !== player.id)
+            : [...current, player],
+        };
+      })
+    );
     try {
-      await fetch(`/api/teams/${encodeURIComponent(rosterTeamId)}`, {
+      await fetch(`/api/teams/${encodeURIComponent(team.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'add_player', playerId: selectedPlayerId }),
+        body: JSON.stringify({
+          action: isMember ? 'remove_player' : 'add_player',
+          playerId: player.id,
+        }),
       });
-      setSelectedPlayerId('');
-      await load();
     } finally {
-      setRosterBusy(false);
+      setTogglingIds((prev) => {
+        const next = { ...prev };
+        delete next[player.id];
+        return next;
+      });
     }
   };
 
@@ -107,23 +124,17 @@ function TeamsContent() {
     }
   };
 
-  const handleRemovePlayer = async (teamId: string, playerId: string) => {
-    setRosterBusy(true);
-    try {
-      await fetch(`/api/teams/${encodeURIComponent(teamId)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'remove_player', playerId }),
-      });
-      await load();
-    } finally {
-      setRosterBusy(false);
-    }
-  };
-
   const rosterTeam = teams.find((t) => t.id === rosterTeamId) ?? null;
   const rosterPlayerIds = new Set((rosterTeam?.players ?? []).map((p) => p.id));
-  const availableToAdd = allPlayers.filter((p) => !rosterPlayerIds.has(p.id));
+  const query = playerSearch.trim().toLowerCase();
+  const filteredPlayers = allPlayers.filter((p) => {
+    if (!query) return true;
+    return (
+      p.name.toLowerCase().includes(query) ||
+      (p.playingRole ?? '').toLowerCase().includes(query) ||
+      String(p.jerseyNumber ?? '').includes(query)
+    );
+  });
 
   return (
     <div className="space-y-6">
@@ -203,7 +214,7 @@ function TeamsContent() {
                   variant="outline"
                   onClick={() => {
                     setRosterTeamId(t.id);
-                    setSelectedPlayerId('');
+                    setPlayerSearch('');
                     setNewPlayerName('');
                   }}
                 >
@@ -247,42 +258,84 @@ function TeamsContent() {
         title={rosterTeam ? `${rosterTeam.name} — Roster` : 'Team Roster'}
       >
         {rosterTeam && (
-          <div className="space-y-4 text-sm">
-            {/* Add existing player */}
+          <div className="space-y-3.5 text-sm">
+            {/* Search input + selected count */}
             <div className="space-y-1.5">
-              <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
-                Add Existing Player
-              </span>
-              <div className="flex gap-2">
-                <div className="flex-1 min-w-0">
-                  <Select
-                    ariaLabel="Select player to add"
-                    value={selectedPlayerId}
-                    onChange={setSelectedPlayerId}
-                    placeholder={
-                      availableToAdd.length > 0
-                        ? 'Choose a player...'
-                        : 'All players already added'
-                    }
-                    options={availableToAdd.map((p) => ({
-                      value: p.id,
-                      label: p.name,
-                      sublabel: p.playingRole,
-                    }))}
-                  />
-                </div>
-                <Button
-                  type="button"
-                  disabled={!selectedPlayerId || rosterBusy}
-                  onClick={handleAddExistingPlayer}
-                >
-                  Add
-                </Button>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-[var(--cp-text-muted)]">
+                  Search & Tick Players
+                </span>
+                <span className="font-bold text-[var(--cp-primary)]">
+                  {rosterTeam.players?.length ?? 0} selected
+                </span>
+              </div>
+              <div className="relative">
+                <Search className="w-4 h-4 text-[var(--cp-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={playerSearch}
+                  onChange={(e) => setPlayerSearch(e.target.value)}
+                  placeholder="Search by name, role, or jersey #..."
+                  className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-[var(--cp-text)]"
+                />
               </div>
             </div>
 
+            {/* Searchable checkbox checklist */}
+            <div className="divide-y divide-[var(--cp-border)] border border-[var(--cp-border)] rounded-lg bg-[var(--cp-surface-2)] max-h-64 overflow-y-auto">
+              {filteredPlayers.length === 0 ? (
+                <div className="p-3 text-xs text-[var(--cp-text-muted)] text-center">
+                  No matching players found.
+                </div>
+              ) : (
+                filteredPlayers.map((p) => {
+                  const checked = rosterPlayerIds.has(p.id);
+                  const busy = Boolean(togglingIds[p.id]);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleTogglePlayer(rosterTeam, p, checked)}
+                      className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                        checked
+                          ? 'bg-[var(--cp-primary)]/10'
+                          : 'hover:bg-[var(--cp-surface)]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                            checked
+                              ? 'bg-[var(--cp-primary)] border-[var(--cp-primary)] text-[var(--cp-primary-fg)]'
+                              : 'border-[var(--cp-border)] bg-[var(--cp-surface)]'
+                          }`}
+                        >
+                          {checked && <Check className="w-3.5 h-3.5" />}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-xs sm:text-sm text-[var(--cp-text)] truncate">
+                            {p.name}
+                          </div>
+                          <div className="text-[11px] text-[var(--cp-text-muted)] truncate">
+                            {p.playingRole || 'Player'}
+                            {p.jerseyNumber != null ? ` • #${p.jerseyNumber}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      {checked && (
+                        <span className="text-[10px] font-bold uppercase text-[var(--cp-primary)] shrink-0">
+                          In Team
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
             {/* Or create & add new player */}
-            <form onSubmit={handleCreateAndAddPlayer} className="space-y-1.5">
+            <form onSubmit={handleCreateAndAddPlayer} className="space-y-1.5 pt-1 border-t border-[var(--cp-border)]">
               <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
                 Or Create & Add New Player
               </span>
@@ -300,44 +353,9 @@ function TeamsContent() {
               </div>
             </form>
 
-            {/* Current team roster */}
-            <div className="space-y-1.5">
-              <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
-                Team Players ({rosterTeam.players?.length ?? 0})
-              </span>
-              {(rosterTeam.players?.length ?? 0) === 0 ? (
-                <div className="p-3 rounded-lg bg-[var(--cp-surface-2)] text-xs text-[var(--cp-text-muted)]">
-                  No players in this team yet. Add players above.
-                </div>
-              ) : (
-                <div className="divide-y divide-[var(--cp-border)] border border-[var(--cp-border)] rounded-lg bg-[var(--cp-surface-2)] max-h-60 overflow-y-auto">
-                  {(rosterTeam.players ?? []).map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between px-3 py-2 text-xs sm:text-sm"
-                    >
-                      <div>
-                        <span className="font-semibold text-[var(--cp-text)]">{p.name}</span>
-                        {p.playingRole && (
-                          <span className="ml-2 text-[11px] text-[var(--cp-text-muted)]">
-                            {p.playingRole}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={rosterBusy}
-                        aria-label={`Remove ${p.name}`}
-                        onClick={() => handleRemovePlayer(rosterTeam.id, p.id)}
-                        className="p-1.5 rounded text-[var(--cp-text-muted)] hover:text-[var(--cp-danger)] hover:bg-[var(--cp-danger)]/10 cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <Button type="button" className="w-full" onClick={() => setRosterTeamId(null)}>
+              Done
+            </Button>
           </div>
         )}
       </ResponsiveDialog>
