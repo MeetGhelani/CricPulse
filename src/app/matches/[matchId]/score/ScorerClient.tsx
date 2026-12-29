@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -83,6 +83,7 @@ function ScorerContent({
   const [nonStrikerId, setNonStrikerId] = useState<string>('');
   const [bowlerId, setBowlerId] = useState<string>('');
   const [activeInnings, setActiveInnings] = useState<number>(1);
+  const lastSyncedKeyRef = useRef<string | null>(null);
 
   const [online, setOnline] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
@@ -165,6 +166,10 @@ function ScorerContent({
   useEffect(() => {
     if (!match || !state) return;
     const innNum = state.currentInningsNumber;
+    const syncKey = `${innNum}:${state.lastSequenceNo}`;
+    const sequenceChanged = lastSyncedKeyRef.current !== syncKey;
+    lastSyncedKeyRef.current = syncKey;
+
     setActiveInnings(innNum);
     const inn = state.innings[innNum];
     const { battingSide, bowlingSide } = getInningsSides(
@@ -175,19 +180,21 @@ function ScorerContent({
     const batPlayers = match.teams[battingSide].players;
     const bowlPlayers = match.teams[bowlingSide].players;
 
-    if (inn?.strikerId) setStrikerId(inn.strikerId);
-    else if (!strikerId && batPlayers[0]) setStrikerId(batPlayers[0].id);
+    if (sequenceChanged) {
+      if (inn?.strikerId) setStrikerId(inn.strikerId);
+      else setStrikerId((prev) => prev || batPlayers[0]?.id || '');
 
-    if (inn?.nonStrikerId) setNonStrikerId(inn.nonStrikerId);
-    else if (!nonStrikerId && batPlayers[1]) setNonStrikerId(batPlayers[1].id);
+      if (inn?.nonStrikerId) setNonStrikerId(inn.nonStrikerId);
+      else setNonStrikerId((prev) => prev || batPlayers[1]?.id || '');
 
-    if (inn?.currentBowlerId && !inn.needsNewBowler) setBowlerId(inn.currentBowlerId);
-    else if (!bowlerId && bowlPlayers[0]) setBowlerId(bowlPlayers[0].id);
+      if (inn?.currentBowlerId && !inn.needsNewBowler) setBowlerId(inn.currentBowlerId);
+      else setBowlerId((prev) => prev || bowlPlayers[0]?.id || '');
+    }
 
     getPendingEvents(match.id)
       .then((evs) => setPendingCount(evs.length))
       .catch(() => {});
-  }, [match, state, strikerId, nonStrikerId, bowlerId]);
+  }, [match, state]);
 
   const handleVerifyToken = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -859,7 +866,12 @@ function ScorerContent({
                   <Select
                     ariaLabel="Striker"
                     value={strikerId}
-                    onChange={setStrikerId}
+                    onChange={(nextId) => {
+                      if (nextId === nonStrikerId && strikerId) {
+                        setNonStrikerId(strikerId);
+                      }
+                      setStrikerId(nextId);
+                    }}
                     options={battingTeam.players.map((p) => ({
                       value: p.id,
                       label: p.name,
@@ -901,7 +913,12 @@ function ScorerContent({
                   <Select
                     ariaLabel="Non-Striker"
                     value={nonStrikerId}
-                    onChange={setNonStrikerId}
+                    onChange={(nextId) => {
+                      if (nextId === strikerId && nonStrikerId) {
+                        setStrikerId(nonStrikerId);
+                      }
+                      setNonStrikerId(nextId);
+                    }}
                     options={battingTeam.players.map((p) => ({
                       value: p.id,
                       label: p.name,
