@@ -888,11 +888,13 @@ export async function listMatches(): Promise<MatchRecord[]> {
         }>;
         const tA = teamsArr.find((t) => t.side === 'A');
         const tB = teamsArr.find((t) => t.side === 'B');
-        const snapshotsArr = (row.match_snapshots ?? []) as Array<{
-          sequence_no: number;
-          state: MatchRecord['snapshotState'];
-        }>;
-        const latestSnapshot = snapshotsArr.sort((a, b) => b.sequence_no - a.sequence_no)[0]?.state;
+        const snapRaw = row.match_snapshots as
+          | { sequence_no?: number; state?: MatchRecord['snapshotState'] }
+          | Array<{ sequence_no: number; state: MatchRecord['snapshotState'] }>
+          | null;
+        const latestSnapshot = Array.isArray(snapRaw)
+          ? [...snapRaw].sort((a, b) => b.sequence_no - a.sequence_no)[0]?.state
+          : snapRaw?.state;
         const cfgRaw = row.match_configurations as
           | { config?: MatchConfig }
           | Array<{ config?: MatchConfig }>
