@@ -375,6 +375,12 @@ function ScorerContent({
     strikerId,
   ]);
 
+  useEffect(() => {
+    if (match?.config.tvDisplayPrefs && !showTvDisplayModal) {
+      setTvPrefs({ ...DEFAULT_TV_PREFS, ...match.config.tvDisplayPrefs });
+    }
+  }, [match?.config.tvDisplayPrefs, showTvDisplayModal]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[var(--cp-bg)] text-[var(--cp-text)] flex items-center justify-center text-sm">
@@ -454,12 +460,6 @@ function ScorerContent({
     setRenameInput(p.name);
     setRenameError('');
   };
-
-  useEffect(() => {
-    if (match?.config.tvDisplayPrefs && !showTvDisplayModal) {
-      setTvPrefs({ ...DEFAULT_TV_PREFS, ...match.config.tvDisplayPrefs });
-    }
-  }, [match?.config.tvDisplayPrefs, showTvDisplayModal]);
 
   const handleSaveTvPrefs = async () => {
     if (!match) return;
