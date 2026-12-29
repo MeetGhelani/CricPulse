@@ -68,10 +68,11 @@ function ScorerContent({
   const searchParams = useSearchParams();
   const tokenParam = searchParams.get('token');
 
-  const { match, state, loading, error, setMatch, setState, refresh } = useLiveMatch(matchId, {
-    initialMatch,
-    initialState,
-  });
+  const { match, state, loading, error, setMatch, setState, refresh, broadcastUpdate } =
+    useLiveMatch(matchId, {
+      initialMatch,
+      initialState,
+    });
   const { isAdmin } = useAdminAuth();
 
   const [tokenInput, setTokenInput] = useState<string>('');
@@ -290,9 +291,21 @@ function ScorerContent({
         const res = await flushPendingEvents(match.id);
         setPendingCount(res.remainingCount);
         setSyncing(false);
+        if (res.remainingCount === 0) broadcastUpdate();
       }
     },
-    [match, state, strikerId, nonStrikerId, bowlerId, activeInnings, deviceId, setMatch, setState]
+    [
+      match,
+      state,
+      strikerId,
+      nonStrikerId,
+      bowlerId,
+      activeInnings,
+      deviceId,
+      setMatch,
+      setState,
+      broadcastUpdate,
+    ]
   );
 
   const handleUndoLast = useCallback(async () => {
@@ -336,8 +349,9 @@ function ScorerContent({
       const res = await flushPendingEvents(match.id);
       setPendingCount(res.remainingCount);
       setSyncing(false);
+      if (res.remainingCount === 0) broadcastUpdate();
     }
-  }, [match, state, activeInnings, setMatch, setState]);
+  }, [match, state, activeInnings, setMatch, setState, broadcastUpdate]);
 
   useEffect(() => {
     if (!authorized || showWicketModal || pendingExtra || showUndoConfirm || showBowlerModal) return;
@@ -478,6 +492,7 @@ function ScorerContent({
         setMatch(data.match);
         setState(data.state);
         await saveMatchLocal(data.match).catch(() => {});
+        broadcastUpdate();
       }
       setShowTvDisplayModal(false);
       setFeedback('TV display settings saved');
@@ -519,6 +534,7 @@ function ScorerContent({
         setMatch(data.match);
         setState(data.state);
         await saveMatchLocal(data.match).catch(() => {});
+        broadcastUpdate();
       }
       setRenameTarget(null);
       setFeedback(`Renamed to ${trimmed}`);

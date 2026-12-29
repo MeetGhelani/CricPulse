@@ -21,6 +21,7 @@ export function useLiveMatch(matchId: string, options?: UseLiveMatchOptions) {
   const [loading, setLoading] = useState(!initialMatch);
   const [error, setError] = useState<string | null>(null);
   const hasInitialRef = useRef(Boolean(initialMatch));
+  const channelRef = useRef<ReturnType<NonNullable<ReturnType<typeof getSupabaseBrowserClient>>['channel']> | null>(null);
 
   const fetchLatest = useCallback(async () => {
     try {
@@ -94,12 +95,14 @@ export function useLiveMatch(matchId: string, options?: UseLiveMatchOptions) {
   useEffect(() => {
     const sb = getSupabaseBrowserClient();
     let channel: ReturnType<NonNullable<typeof sb>['channel']> | null = null;
-    let realtimeSubscribed = false;
 
     if (sb && realtimeMatchUuid) {
       const filter = `match_id=eq.${realtimeMatchUuid}`;
       channel = sb
         .channel(`match-${realtimeMatchUuid}`)
+        .on('broadcast', { event: 'match_updated' }, () => {
+          fetchLatest();
+        })
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'match_snapshots', filter },
@@ -121,36 +124,42 @@ export function useLiveMatch(matchId: string, options?: UseLiveMatchOptions) {
             fetchLatest();
           }
         )
-        .subscribe((status) => {
-          realtimeSubscribed = status === 'SUBSCRIBED';
-        });
+        .subscribe();
+      channelRef.current = channel;
     }
 
-    // Light safety-net poll: 25s when Realtime is active, 8s when Realtime is unavailable, only if visible
     const poll = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      if (realtimeSubscribed) {
-        // Still allow infrequent safety sync every 25s via counter
-        return;
-      }
       fetchLatest();
-    }, 8000);
-
-    const safetyPoll = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      if (realtimeSubscribed) {
-        fetchLatest();
-      }
-    }, 25000);
+    }, 3000);
 
     return () => {
       clearInterval(poll);
-      clearInterval(safetyPoll);
+      channelRef.current = null;
       if (sb && channel) {
         sb.removeChannel(channel);
       }
     };
   }, [realtimeMatchUuid, fetchLatest]);
 
-  return { match, state, loading, error, refresh: fetchLatest, setMatch, setState };
+  const broadcastUpdate = useCallback(() => {
+    channelRef.current
+      ?.send({
+        type: 'broadcast',
+        event: 'match_updated',
+        payload: { ts: Date.now() },
+      })
+      .catch(() => {});
+  }, []);
+
+  return {
+    match,
+    state,
+    loading,
+    error,
+    refresh: fetchLatest,
+    broadcastUpdate,
+    setMatch,
+    setState,
+  };
 }
