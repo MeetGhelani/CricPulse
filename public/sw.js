@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cricpulse-v3';
+const CACHE_NAME = 'cricpulse-v4';
 const APP_SHELL = ['/', '/matches', '/history', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
@@ -20,6 +20,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
+  if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
@@ -34,28 +35,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML page navigations so fresh routes always load reliably
+  // Let online page navigations go directly through the browser; only serve cache when offline
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cached = (await caches.match(request)) || (await caches.match('/'));
-          return (
-            cached ||
-            new Response('Offline — please reconnect and reload.', {
-              status: 503,
-              headers: { 'Content-Type': 'text/plain' },
-            })
-          );
-        })
-    );
+    if (!self.navigator.onLine) {
+      event.respondWith(
+        caches
+          .match(request)
+          .then((cached) => cached || caches.match('/'))
+          .then(
+            (res) =>
+              res ||
+              new Response('Offline — please reconnect and reload.', {
+                status: 503,
+                headers: { 'Content-Type': 'text/plain' },
+              })
+          )
+      );
+    }
     return;
   }
 

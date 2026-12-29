@@ -259,28 +259,37 @@ export function FullscreenClient({
 
   return (
     <div
-      className="min-h-screen p-3.5 sm:p-8 lg:p-10 flex flex-col justify-between gap-3 sm:gap-4 transition-colors duration-200"
+      className="min-h-screen p-3.5 sm:p-8 lg:p-10 flex flex-col justify-start lg:justify-between gap-4 sm:gap-6 transition-colors duration-200"
       style={{ backgroundColor: t.bg, color: t.text }}
     >
       <CelebrationOverlay deliveries={match.deliveries} />
       {/* Top Bar */}
       <div
-        className="flex items-start sm:items-center justify-between border-b pb-3 sm:pb-4 gap-2 sm:gap-3"
+        className="flex items-center justify-between border-b pb-3 sm:pb-4 gap-2 sm:gap-3"
         style={{ borderColor: t.border }}
       >
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <CricPulseLogo showWordmark={false} size="sm" />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               <span
                 className="px-2 py-0.5 sm:px-3 sm:py-1 rounded font-black text-[10px] sm:text-sm uppercase shrink-0"
                 style={{ backgroundColor: t.accent, color: t.accentFg }}
               >
                 {match.config.formatLabel || 'LIVE'}
               </span>
-              <span className="text-sm sm:text-2xl font-bold tracking-tight truncate">
+              <span
+                className="sm:hidden inline-flex items-center gap-1 font-bold text-[10px] uppercase shrink-0"
+                style={{ color: t.success }}
+              >
+                <Radio className="w-3 h-3" /> {state.status}
+              </span>
+              <span className="hidden sm:inline text-2xl font-bold tracking-tight truncate">
                 {match.name}
               </span>
+            </div>
+            <div className="sm:hidden text-sm font-bold tracking-tight truncate mt-0.5">
+              {match.name}
             </div>
             {prefs.showVenueToss && (
               <div className="text-[11px] sm:text-sm font-medium truncate mt-0.5" style={{ color: t.muted }}>
@@ -291,9 +300,9 @@ export function FullscreenClient({
           </div>
         </div>
 
-        <div className="group relative flex items-center gap-2.5 shrink-0 py-1 -my-1 pl-4">
+        <div className="group relative flex items-center gap-1.5 sm:gap-2.5 shrink-0 py-1 -my-1 sm:pl-4">
           <span
-            className={`inline-flex items-center gap-1.5 font-bold text-xs sm:text-sm uppercase transition-opacity duration-200 ${
+            className={`hidden sm:inline-flex items-center gap-1.5 font-bold text-sm uppercase transition-opacity duration-200 ${
               controlsPinned ? 'sm:opacity-0' : 'sm:group-hover:opacity-0'
             }`}
             style={{ color: t.success }}
@@ -302,7 +311,7 @@ export function FullscreenClient({
           </span>
 
           <div
-            className={`flex items-center gap-2 whitespace-nowrap sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 transition-opacity duration-200 ${
+            className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 transition-opacity duration-200 ${
               controlsPinned
                 ? 'opacity-100 pointer-events-auto'
                 : 'opacity-100 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:focus-within:opacity-100 sm:focus-within:pointer-events-auto'
@@ -314,7 +323,7 @@ export function FullscreenClient({
             <button
               type="button"
               onClick={() => setThemeMenuOpen((v) => !v)}
-              className="min-h-[42px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[38px] sm:min-h-[42px] px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               style={{
                 backgroundColor: t.surface,
                 borderColor: t.border,
@@ -612,6 +621,11 @@ export function FullscreenClient({
                   )}
                 </div>
               ) : null
+            )}
+            {!striker && !nonStriker && (
+              <div className="text-sm sm:text-lg" style={{ color: t.muted }}>
+                Waiting for opening batters...
+              </div>
             )}
           </div>
 
