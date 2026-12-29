@@ -19,6 +19,7 @@ export default function PresetsPage() {
 
 function PresetsContent() {
   const [presets, setPresets] = useState<MatchPreset[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<MatchPreset | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -26,11 +27,15 @@ function PresetsContent() {
   const [message, setMessage] = useState('');
 
   const loadPresets = async () => {
-    const res = await fetch('/api/presets');
-    const data = await res.json();
-    setPresets(data.presets ?? []);
-    if (!selected && data.presets?.length) {
-      selectPreset(data.presets[0]);
+    try {
+      const res = await fetch('/api/presets');
+      const data = await res.json();
+      setPresets(data.presets ?? []);
+      if (!selected && data.presets?.length) {
+        selectPreset(data.presets[0]);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -142,7 +147,12 @@ function PresetsContent() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-4 space-y-2">
-          {presets.map((p) => (
+          {loading ? (
+            [1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-16 rounded-lg bg-[var(--cp-surface-2)] animate-pulse" />
+            ))
+          ) : (
+          presets.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -170,7 +180,8 @@ function PresetsContent() {
                 {p.config.playersPerTeam} players
               </div>
             </button>
-          ))}
+          ))
+          )}
         </div>
 
         <div className="lg:col-span-8 space-y-4">

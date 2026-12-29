@@ -17,6 +17,8 @@ function TournamentsContent() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [presets, setPresets] = useState<MatchPreset[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [format, setFormat] = useState<Tournament['format']>('league');
   const [venueName, setVenueName] = useState('');
@@ -25,15 +27,19 @@ function TournamentsContent() {
   const [deleteTarget, setDeleteTarget] = useState<Tournament | null>(null);
 
   const load = async () => {
-    const [trRes, pRes, vRes] = await Promise.all([
-      fetch('/api/tournaments'),
-      fetch('/api/presets'),
-      fetch('/api/venues'),
-    ]);
-    const [trData, pData, vData] = await Promise.all([trRes.json(), pRes.json(), vRes.json()]);
-    setTournaments(trData.tournaments ?? []);
-    setPresets(pData.presets ?? []);
-    setVenues(vData.venues ?? []);
+    try {
+      const [trRes, pRes, vRes] = await Promise.all([
+        fetch('/api/tournaments'),
+        fetch('/api/presets'),
+        fetch('/api/venues'),
+      ]);
+      const [trData, pData, vData] = await Promise.all([trRes.json(), pRes.json(), vRes.json()]);
+      setTournaments(trData.tournaments ?? []);
+      setPresets(pData.presets ?? []);
+      setVenues(vData.venues ?? []);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -42,21 +48,26 @@ function TournamentsContent() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    await fetch('/api/tournaments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name,
-        format,
-        venueName: venueName || undefined,
-        defaultPresetId: defaultPresetId || undefined,
-        startDate: startDate || undefined,
-      }),
-    });
-    setName('');
-    setStartDate('');
-    load();
+    if (!name.trim() || creating) return;
+    setCreating(true);
+    try {
+      await fetch('/api/tournaments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          format,
+          venueName: venueName || undefined,
+          defaultPresetId: defaultPresetId || undefined,
+          startDate: startDate || undefined,
+        }),
+      });
+      setName('');
+      setStartDate('');
+      await load();
+    } finally {
+      setCreating(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -148,12 +159,19 @@ function TournamentsContent() {
             className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-sm"
           />
         </label>
-        <Button type="submit">
-          <Plus className="w-4 h-4" /> Create Tournament
+        <Button type="submit" disabled={creating}>
+          <Plus className="w-4 h-4" /> {creating ? 'Creating...' : 'Create Tournament'}
         </Button>
       </form>
       </AdminOnly>
 
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[1, 2].map((i) => (
+            <div key={i} className="cp-card p-5 h-32 animate-pulse bg-[var(--cp-surface-2)]" />
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {tournaments.map((t) => (
           <div key={t.id} className="cp-card p-5 space-y-3">
@@ -201,6 +219,7 @@ function TournamentsContent() {
           </div>
         ))}
       </div>
+      )}
 
       <DeleteConfirmDialog
         open={Boolean(deleteTarget)}

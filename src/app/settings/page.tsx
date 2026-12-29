@@ -21,6 +21,8 @@ function SettingsContent() {
   const [pending, setPending] = useState<PendingSyncEvent[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [admins, setAdmins] = useState<Array<{ email: string; source: 'env' | 'db'; addedBy: string }>>([]);
+  const [loadingAdmins, setLoadingAdmins] = useState(true);
+  const [addingAdmin, setAddingAdmin] = useState(false);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [adminError, setAdminError] = useState('');
 
@@ -32,7 +34,8 @@ function SettingsContent() {
     fetch('/api/admin/users')
       .then((r) => (r.ok ? r.json() : { admins: [] }))
       .then((d) => setAdmins(d.admins ?? []))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoadingAdmins(false));
   };
 
   useEffect(() => {
@@ -42,19 +45,25 @@ function SettingsContent() {
 
   const handleAddAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (addingAdmin) return;
     setAdminError('');
-    const res = await fetch('/api/admin/users', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: newAdminEmail.trim() }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setAdminError(data.error || 'Failed to add admin');
-      return;
+    setAddingAdmin(true);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: newAdminEmail.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAdminError(data.error || 'Failed to add admin');
+        return;
+      }
+      setNewAdminEmail('');
+      loadAdmins();
+    } finally {
+      setAddingAdmin(false);
     }
-    setNewAdminEmail('');
-    loadAdmins();
   };
 
   const handleRemoveAdmin = async (email: string) => {
@@ -251,14 +260,20 @@ function SettingsContent() {
             required
             className="flex-1 min-w-[200px] min-h-[42px] px-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-sm"
           />
-          <Button type="submit" size="sm">
-            <Plus className="w-4 h-4" /> Add Admin
+          <Button type="submit" size="sm" disabled={addingAdmin}>
+            <Plus className="w-4 h-4" /> {addingAdmin ? 'Adding...' : 'Add Admin'}
           </Button>
         </form>
         {adminError && <p className="text-xs font-semibold text-[var(--cp-danger)]">{adminError}</p>}
 
         <div className="divide-y divide-[var(--cp-border)] border border-[var(--cp-border)] rounded-lg">
-          {admins.map((a) => (
+          {loadingAdmins ? (
+            <div className="p-3.5 space-y-2">
+              <div className="h-6 rounded bg-[var(--cp-surface-2)] animate-pulse" />
+              <div className="h-6 rounded bg-[var(--cp-surface-2)] animate-pulse" />
+            </div>
+          ) : (
+          admins.map((a) => (
             <div key={a.email} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
               <div className="min-w-0">
                 <div className="font-semibold text-[var(--cp-text)] truncate">{a.email}</div>
@@ -281,7 +296,8 @@ function SettingsContent() {
                 </span>
               )}
             </div>
-          ))}
+          ))
+          )}
         </div>
       </div>
     </div>

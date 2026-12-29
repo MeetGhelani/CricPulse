@@ -18,15 +18,22 @@ export default function VenuesPage() {
 
 function VenuesContent() {
   const [venues, setVenues] = useState<Venue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [surfaceType, setSurfaceType] = useState('AstroTurf');
   const [deleteTarget, setDeleteTarget] = useState<Venue | null>(null);
 
-  const load = () =>
-    fetch('/api/venues')
-      .then((r) => r.json())
-      .then((d) => setVenues(d.venues ?? []));
+  const load = async () => {
+    try {
+      const r = await fetch('/api/venues');
+      const d = await r.json();
+      setVenues(d.venues ?? []);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -34,15 +41,20 @@ function VenuesContent() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    await fetch('/api/venues', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, city, surfaceType }),
-    });
-    setName('');
-    setCity('');
-    load();
+    if (!name.trim() || creating) return;
+    setCreating(true);
+    try {
+      await fetch('/api/venues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, city, surfaceType }),
+      });
+      setName('');
+      setCity('');
+      await load();
+    } finally {
+      setCreating(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -104,11 +116,18 @@ function VenuesContent() {
             ]}
           />
         </div>
-        <Button type="submit">
-          <Plus className="w-4 h-4" /> Add Venue
+        <Button type="submit" disabled={creating}>
+          <Plus className="w-4 h-4" /> {creating ? 'Adding...' : 'Add Venue'}
         </Button>
       </form>
 
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="cp-card p-4 h-20 animate-pulse bg-[var(--cp-surface-2)]" />
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {venues.map((v) => (
           <div key={v.id} className="cp-card p-4 flex items-center justify-between gap-3">
@@ -132,6 +151,7 @@ function VenuesContent() {
           </div>
         ))}
       </div>
+      )}
 
       <DeleteConfirmDialog
         open={Boolean(deleteTarget)}

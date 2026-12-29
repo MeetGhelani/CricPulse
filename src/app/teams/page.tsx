@@ -19,6 +19,8 @@ export default function TeamsPage() {
 function TeamsContent() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [allPlayers, setAllPlayers] = useState<Player[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');
   const [color, setColor] = useState('#C2410C');
@@ -30,10 +32,14 @@ function TeamsContent() {
   const [togglingIds, setTogglingIds] = useState<Record<string, boolean>>({});
 
   const load = async () => {
-    const [tRes, pRes] = await Promise.all([fetch('/api/teams'), fetch('/api/players')]);
-    const [tData, pData] = await Promise.all([tRes.json(), pRes.json()]);
-    setTeams(tData.teams ?? []);
-    setAllPlayers(pData.players ?? []);
+    try {
+      const [tRes, pRes] = await Promise.all([fetch('/api/teams'), fetch('/api/players')]);
+      const [tData, pData] = await Promise.all([tRes.json(), pRes.json()]);
+      setTeams(tData.teams ?? []);
+      setAllPlayers(pData.players ?? []);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -42,15 +48,20 @@ function TeamsContent() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    await fetch('/api/teams', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, shortName: shortName || name.slice(0, 3), primaryColor: color }),
-    });
-    setName('');
-    setShortName('');
-    load();
+    if (!name.trim() || creating) return;
+    setCreating(true);
+    try {
+      await fetch('/api/teams', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, shortName: shortName || name.slice(0, 3), primaryColor: color }),
+      });
+      setName('');
+      setShortName('');
+      await load();
+    } finally {
+      setCreating(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -212,11 +223,18 @@ function TeamsContent() {
             />
           </label>
         </div>
-        <Button type="submit">
-          <Plus className="w-4 h-4" /> Add Team
+        <Button type="submit" disabled={creating}>
+          <Plus className="w-4 h-4" /> {creating ? 'Adding...' : 'Add Team'}
         </Button>
       </form>
 
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="cp-card p-4 h-24 animate-pulse bg-[var(--cp-surface-2)]" />
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {teams.map((t) => (
           <div key={t.id} className="cp-card p-4 space-y-3">
@@ -279,6 +297,7 @@ function TeamsContent() {
           </div>
         ))}
       </div>
+      )}
 
       <ResponsiveDialog
         open={Boolean(rosterTeam)}

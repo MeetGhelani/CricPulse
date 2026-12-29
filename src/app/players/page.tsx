@@ -18,15 +18,21 @@ export default function PlayersPage() {
 
 function PlayersContent() {
   const [players, setPlayers] = useState<Player[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [jersey, setJersey] = useState('');
   const [role, setRole] = useState('All-rounder');
   const [deleteTarget, setDeleteTarget] = useState<Player | null>(null);
 
   const load = async () => {
-    const res = await fetch('/api/players');
-    const data = await res.json();
-    setPlayers(data.players ?? []);
+    try {
+      const res = await fetch('/api/players');
+      const data = await res.json();
+      setPlayers(data.players ?? []);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -35,19 +41,24 @@ function PlayersContent() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    await fetch('/api/players', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name,
-        jerseyNumber: jersey ? Number(jersey) : null,
-        playingRole: role,
-      }),
-    });
-    setName('');
-    setJersey('');
-    load();
+    if (!name.trim() || creating) return;
+    setCreating(true);
+    try {
+      await fetch('/api/players', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          jerseyNumber: jersey ? Number(jersey) : null,
+          playingRole: role,
+        }),
+      });
+      setName('');
+      setJersey('');
+      await load();
+    } finally {
+      setCreating(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -107,8 +118,8 @@ function PlayersContent() {
             ]}
           />
         </div>
-        <Button type="submit">
-          <Plus className="w-4 h-4" /> Add Player
+        <Button type="submit" disabled={creating}>
+          <Plus className="w-4 h-4" /> {creating ? 'Adding...' : 'Add Player'}
         </Button>
       </form>
 
@@ -125,7 +136,16 @@ function PlayersContent() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--cp-border)]">
-            {players.map((p) => (
+            {loading ? (
+              [1, 2, 3, 4].map((i) => (
+                <tr key={i}>
+                  <td colSpan={6} className="px-4 py-3">
+                    <div className="h-5 rounded bg-[var(--cp-surface-2)] animate-pulse" />
+                  </td>
+                </tr>
+              ))
+            ) : (
+            players.map((p) => (
               <tr key={p.id}>
                 <td className="px-4 py-3 font-mono text-xs text-[var(--cp-text-muted)]">
                   {p.jerseyNumber ?? '—'}
@@ -145,7 +165,8 @@ function PlayersContent() {
                   </button>
                 </td>
               </tr>
-            ))}
+            ))
+            )}
           </tbody>
         </table>
       </div>
