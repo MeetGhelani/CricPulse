@@ -100,8 +100,18 @@ export function useLiveMatch(matchId: string, options?: UseLiveMatchOptions) {
       const filter = `match_id=eq.${realtimeMatchUuid}`;
       channel = sb
         .channel(`match-${realtimeMatchUuid}`)
-        .on('broadcast', { event: 'match_updated' }, () => {
-          fetchLatest();
+        .on('broadcast', { event: 'match_updated' }, (msg) => {
+          const payload = msg?.payload as
+            | { match?: MatchRecord; state?: MatchState }
+            | undefined;
+          if (payload?.match && payload?.state) {
+            setMatch(payload.match);
+            setState(payload.state);
+            setError(null);
+            saveMatchLocal(payload.match).catch(() => {});
+          } else {
+            fetchLatest();
+          }
         })
         .on(
           'postgres_changes',
@@ -142,15 +152,21 @@ export function useLiveMatch(matchId: string, options?: UseLiveMatchOptions) {
     };
   }, [realtimeMatchUuid, fetchLatest]);
 
-  const broadcastUpdate = useCallback(() => {
-    channelRef.current
-      ?.send({
-        type: 'broadcast',
-        event: 'match_updated',
-        payload: { ts: Date.now() },
-      })
-      .catch(() => {});
-  }, []);
+  const broadcastUpdate = useCallback(
+    (nextMatch?: MatchRecord, nextState?: MatchState) => {
+      channelRef.current
+        ?.send({
+          type: 'broadcast',
+          event: 'match_updated',
+          payload:
+            nextMatch && nextState
+              ? { match: nextMatch, state: nextState, ts: Date.now() }
+              : { ts: Date.now() },
+        })
+        .catch(() => {});
+    },
+    []
+  );
 
   return {
     match,

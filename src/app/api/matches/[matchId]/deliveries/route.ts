@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { applyDeliveryAction, authorizeScorer, getMatchByIdOrPublicId } from '@/lib/server/store';
+import { applyDeliveryAction, authorizeScorer } from '@/lib/server/store';
 import {
   deliveryInputSchema,
   doubleTroubleNominationSchema,
@@ -16,12 +16,7 @@ export async function POST(
   const deviceId = req.headers.get('x-device-id') ?? undefined;
 
   const admin = await requireAdmin();
-  if (admin.authorized) {
-    const match = await getMatchByIdOrPublicId(matchId);
-    if (!match) {
-      return NextResponse.json({ error: 'Match not found' }, { status: 404 });
-    }
-  } else {
+  if (!admin.authorized) {
     const auth = await authorizeScorer(matchId, token, deviceId);
     if (!auth.authorized || !auth.match) {
       return NextResponse.json(

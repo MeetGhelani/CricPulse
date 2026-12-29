@@ -39,9 +39,9 @@ const OCCASION_META: Record<
     subtitle: 'BOUNDARY',
     primary: '#FF6B00',
     secondary: '#FBBF24',
-    glow: 'radial-gradient(circle at center, rgba(255,107,0,0.42) 0%, rgba(19,19,46,0.72) 70%)',
+    glow: 'radial-gradient(circle at center, rgba(17,15,41,0.72) 0%, rgba(11,11,31,0.86) 70%)',
     colors: ['#FF6B00', '#FBBF24', '#FFFFFF', '#C218FF'],
-    duration: 1950,
+    duration: 1650,
   },
   six: {
     numeral: '6',
@@ -49,9 +49,9 @@ const OCCASION_META: Record<
     subtitle: 'MAXIMUM',
     primary: '#6A00FF',
     secondary: '#C218FF',
-    glow: 'radial-gradient(circle at center, rgba(194,24,255,0.45) 0%, rgba(17,15,41,0.78) 70%)',
+    glow: 'radial-gradient(circle at center, rgba(17,15,41,0.75) 0%, rgba(11,11,31,0.88) 70%)',
     colors: ['#6A00FF', '#C218FF', '#FF6B00', '#FFFFFF'],
-    duration: 2350,
+    duration: 1850,
   },
   wicket: {
     numeral: 'OUT',
@@ -59,9 +59,9 @@ const OCCASION_META: Record<
     subtitle: 'BOWLED / DISMISSED',
     primary: '#DC2626',
     secondary: '#FF6B00',
-    glow: 'radial-gradient(circle at center, rgba(220,38,38,0.48) 0%, rgba(15,12,24,0.82) 72%)',
+    glow: 'radial-gradient(circle at center, rgba(24,10,16,0.76) 0%, rgba(11,11,31,0.88) 72%)',
     colors: ['#DC2626', '#FF6B00', '#FBBF24', '#FFFFFF'],
-    duration: 2200,
+    duration: 1800,
   },
 };
 
@@ -279,13 +279,13 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
               <WicketStumpsGraphic />
             ) : (
               <div
-                className="font-black italic leading-none tracking-tighter select-none"
+                className="font-black italic leading-[1.05] tracking-tighter select-none px-8 py-2 overflow-visible"
                 style={{
-                  fontSize: 'clamp(6.5rem, 22vw, 13.5rem)',
-                  backgroundImage: `linear-gradient(180deg, #FFFFFF 15%, ${meta.secondary} 65%, ${meta.primary} 100%)`,
+                  fontSize: 'clamp(6rem, 20vw, 12.5rem)',
+                  backgroundImage: `linear-gradient(180deg, #FFFFFF 20%, ${meta.secondary} 68%, ${meta.primary} 100%)`,
                   WebkitBackgroundClip: 'text',
                   WebkitTextFillColor: 'transparent',
-                  filter: `drop-shadow(0 10px 32px ${meta.primary})`,
+                  filter: `drop-shadow(0 10px 30px ${meta.primary})`,
                 }}
               >
                 {meta.numeral}

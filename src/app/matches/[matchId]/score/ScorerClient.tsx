@@ -269,6 +269,9 @@ function ScorerContent({
         setShowBowlerModal(true);
       }
 
+      // Push instant update to live spectators/TV before background DB sync completes
+      broadcastUpdate(updatedMatch, nextState);
+
       await saveMatchLocal(updatedMatch);
       await enqueuePendingEvent({
         id: idempotencyKey,
@@ -329,6 +332,7 @@ function ScorerContent({
     setShowUndoConfirm(false);
     playKeyTick();
     triggerHaptic('wicket');
+    broadcastUpdate(updatedMatch, nextState);
 
     const idem = `void-${last.id}-${Date.now()}`;
     await saveMatchLocal(updatedMatch);
