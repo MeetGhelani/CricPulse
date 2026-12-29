@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, Monitor, Moon, RefreshCw, Sun } from 'lucide-react';
+import { Check, Monitor, Moon, Plus, RefreshCw, ShieldCheck, Sun, Trash2 } from 'lucide-react';
 import { getPendingEvents, type PendingSyncEvent } from '@/lib/offline/idb';
 import { flushPendingEvents } from '@/lib/offline/sync-manager';
 import { useTheme } from '@/components/ThemeProvider';
@@ -20,14 +20,55 @@ function SettingsContent() {
   const { preference, setPreference, themes } = useTheme();
   const [pending, setPending] = useState<PendingSyncEvent[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const [admins, setAdmins] = useState<Array<{ email: string; source: 'env' | 'db'; addedBy: string }>>([]);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [adminError, setAdminError] = useState('');
 
   const loadPending = () => {
     getPendingEvents().then(setPending).catch(() => {});
   };
 
+  const loadAdmins = () => {
+    fetch('/api/admin/users')
+      .then((r) => (r.ok ? r.json() : { admins: [] }))
+      .then((d) => setAdmins(d.admins ?? []))
+      .catch(() => {});
+  };
+
   useEffect(() => {
     loadPending();
+    loadAdmins();
   }, []);
+
+  const handleAddAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminError('');
+    const res = await fetch('/api/admin/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: newAdminEmail.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setAdminError(data.error || 'Failed to add admin');
+      return;
+    }
+    setNewAdminEmail('');
+    loadAdmins();
+  };
+
+  const handleRemoveAdmin = async (email: string) => {
+    setAdminError('');
+    const res = await fetch(`/api/admin/users?email=${encodeURIComponent(email)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setAdminError(data.error || 'Failed to remove admin');
+      return;
+    }
+    loadAdmins();
+  };
 
   const handleSyncNow = async () => {
     setSyncing(true);
@@ -187,6 +228,61 @@ function SettingsContent() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Authorized Admins Management */}
+      <div className="cp-card p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="font-bold text-[var(--cp-text)] flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[var(--cp-primary)]" /> Authorized Admin Accounts
+          </h2>
+          <p className="text-xs text-[var(--cp-text-muted)] mt-0.5">
+            Only Google accounts listed here can sign in at <code className="font-mono">/admin</code>.
+            Everyone else sees an unauthorized message.
+          </p>
+        </div>
+
+        <form onSubmit={handleAddAdmin} className="flex flex-wrap gap-2">
+          <input
+            type="email"
+            value={newAdminEmail}
+            onChange={(e) => setNewAdminEmail(e.target.value)}
+            placeholder="co-admin@gmail.com"
+            required
+            className="flex-1 min-w-[200px] min-h-[42px] px-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-sm"
+          />
+          <Button type="submit" size="sm">
+            <Plus className="w-4 h-4" /> Add Admin
+          </Button>
+        </form>
+        {adminError && <p className="text-xs font-semibold text-[var(--cp-danger)]">{adminError}</p>}
+
+        <div className="divide-y divide-[var(--cp-border)] border border-[var(--cp-border)] rounded-lg">
+          {admins.map((a) => (
+            <div key={a.email} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <div className="font-semibold text-[var(--cp-text)] truncate">{a.email}</div>
+                <div className="text-[11px] text-[var(--cp-text-muted)]">
+                  {a.source === 'env' ? 'Primary (ENV)' : `Added by ${a.addedBy}`}
+                </div>
+              </div>
+              {a.source === 'db' ? (
+                <button
+                  type="button"
+                  aria-label={`Remove ${a.email}`}
+                  onClick={() => handleRemoveAdmin(a.email)}
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[var(--cp-text-muted)] hover:text-[var(--cp-danger)] hover:bg-[var(--cp-danger)]/10 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              ) : (
+                <span className="px-2 py-0.5 rounded bg-[var(--cp-surface-2)] text-[var(--cp-text-muted)] font-semibold">
+                  Primary
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { getSupabaseAdminClient } from '@/lib/supabase/server';
 
 export interface AdminUserInfo {
   authenticated: boolean;
@@ -17,11 +18,31 @@ export function getAdminEmails(): string[] {
     .filter(Boolean);
 }
 
-export function isAdminEmail(email: string | null | undefined): boolean {
+export function isEnvAdminEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   const allowlist = getAdminEmails();
-  if (allowlist.length === 0) return false;
   return allowlist.includes(email.trim().toLowerCase());
+}
+
+export async function isAdminEmail(email: string | null | undefined): Promise<boolean> {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  if (isEnvAdminEmail(normalized)) return true;
+
+  const adminSb = getSupabaseAdminClient();
+  if (adminSb) {
+    try {
+      const { data } = await adminSb
+        .from('admin_users')
+        .select('email')
+        .eq('email', normalized)
+        .maybeSingle();
+      if (data?.email) return true;
+    } catch {
+      // Table may not exist yet; fall back to ADMIN_EMAILS only
+    }
+  }
+  return false;
 }
 
 export async function createSupabaseServerAuthClient() {
@@ -64,9 +85,10 @@ export async function getServerUser(): Promise<AdminUserInfo> {
 
   const email = user.email ?? null;
   const meta = (user.user_metadata ?? {}) as Record<string, string | undefined>;
+  const adminFlag = await isAdminEmail(email);
   return {
     authenticated: true,
-    isAdmin: isAdminEmail(email),
+    isAdmin: adminFlag,
     email,
     name: meta.full_name ?? meta.name ?? email,
     avatarUrl: meta.avatar_url ?? meta.picture ?? null,

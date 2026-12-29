@@ -45,7 +45,7 @@ function LoginContent() {
   };
 
   return (
-    <div className="min-h-[75vh] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[var(--cp-bg)] text-[var(--cp-text)] flex items-center justify-center p-4">
       <div className="w-full max-w-md cp-card p-6 sm:p-8 space-y-6">
         <div className="flex items-center justify-between">
           <CricPulseLogo showWordmark showTagline size="md" />
@@ -98,11 +98,10 @@ function LoginContent() {
             <div className="p-4 rounded-lg bg-[var(--cp-danger)]/10 border border-[var(--cp-danger)]/30 flex items-start gap-3">
               <ShieldAlert className="w-5 h-5 text-[var(--cp-danger)] shrink-0 mt-0.5" />
               <div className="text-xs space-y-1">
-                <div className="font-bold text-[var(--cp-danger)]">Not an Authorized Admin</div>
+                <div className="font-bold text-[var(--cp-danger)]">You are not authorized</div>
                 <div className="text-[var(--cp-text-muted)]">
-                  Signed in as <strong>{email}</strong>, which is not listed in{' '}
-                  <code className="font-mono">ADMIN_EMAILS</code>. You can still browse live
-                  matches as a spectator.
+                  Signed in as <strong>{email}</strong>, which is not authorized as an Admin. Ask an
+                  existing Admin to add your Gmail, or browse live matches as a spectator.
                 </div>
               </div>
             </div>

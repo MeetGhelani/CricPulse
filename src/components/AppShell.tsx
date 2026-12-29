@@ -56,6 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isFullscreen = pathname?.includes('/fullscreen');
   const isScorer = pathname?.endsWith('/score');
+  const isAuthPage = pathname === '/admin' || pathname === '/login';
 
   useEffect(() => {
     setOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -94,7 +95,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setSyncing(false);
   };
 
-  if (isFullscreen || isScorer) {
+  if (isFullscreen || isScorer || isAuthPage) {
     return <>{children}</>;
   }
 
