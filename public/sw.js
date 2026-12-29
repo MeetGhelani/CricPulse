@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cricpulse-v1';
+const CACHE_NAME = 'cricpulse-v2';
 const APP_SHELL = ['/', '/matches', '/presets', '/teams', '/players', '/history', '/manifest.json'];
 
 self.addEventListener('install', (event) => {

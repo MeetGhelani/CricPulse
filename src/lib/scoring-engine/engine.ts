@@ -211,6 +211,7 @@ export function computeInningsState(
   let isFreeHit = false;
   let needsNewBatter = false;
   let needsNewBowler = false;
+  let incomingBatterId: string | null = null;
 
   let currentPartnership: Partnership | null = null;
   let currentOver: OverSummary | null = null;
@@ -228,6 +229,7 @@ export function computeInningsState(
     currentBowlerId = d.bowlerId;
     needsNewBatter = false;
     needsNewBowler = false;
+    incomingBatterId = null;
 
     const striker = ensureBatter(d.strikerId);
     if (d.nonStrikerId && d.nonStrikerId !== d.strikerId) {
@@ -418,6 +420,7 @@ export function computeInningsState(
 
       if (w.incomingBatterId) {
         ensureBatter(w.incomingBatterId);
+        incomingBatterId = w.incomingBatterId;
         if (w.dismissedPlayerId === strikerId) {
           strikerId = w.incomingBatterId;
         } else if (w.dismissedPlayerId === nonStrikerId) {
@@ -542,6 +545,7 @@ export function computeInningsState(
     closureReason,
     needsNewBowler: isCompleted ? false : needsNewBowler,
     needsNewBatter: isCompleted ? false : needsNewBatter,
+    incomingBatterId: isCompleted ? null : incomingBatterId,
     batters,
     battingOrder,
     bowlers,

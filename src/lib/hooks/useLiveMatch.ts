@@ -1,16 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MatchRecord, MatchState } from '@/types/cricket';
 import { recomputeMatchState } from '@/lib/scoring-engine/engine';
 import { getMatchLocal, saveMatchLocal } from '@/lib/offline/idb';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-export function useLiveMatch(matchId: string) {
-  const [match, setMatch] = useState<MatchRecord | null>(null);
-  const [state, setState] = useState<MatchState | null>(null);
-  const [loading, setLoading] = useState(true);
+export interface UseLiveMatchOptions {
+  initialMatch?: MatchRecord | null;
+  initialState?: MatchState | null;
+}
+
+export function useLiveMatch(matchId: string, options?: UseLiveMatchOptions) {
+  const initialMatch = options?.initialMatch ?? null;
+  const initialState =
+    options?.initialState ?? (initialMatch ? recomputeMatchState(initialMatch) : null);
+
+  const [match, setMatch] = useState<MatchRecord | null>(initialMatch);
+  const [state, setState] = useState<MatchState | null>(initialState);
+  const [loading, setLoading] = useState(!initialMatch);
   const [error, setError] = useState<string | null>(null);
+  const hasInitialRef = useRef(Boolean(initialMatch));
 
   const fetchLatest = useCallback(async () => {
     try {
@@ -43,39 +53,104 @@ export function useLiveMatch(matchId: string) {
     }
   }, [matchId]);
 
+  // Persist server-provided initial match to IndexedDB, or show IndexedDB cache immediately if no initialMatch
   useEffect(() => {
-    fetchLatest();
-
-    const sb = getSupabaseBrowserClient();
-    let channel: ReturnType<NonNullable<typeof sb>['channel']> | null = null;
-    if (sb) {
-      channel = sb
-        .channel(`match-${matchId}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'match_snapshots' },
-          () => {
-            fetchLatest();
-          }
-        )
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'deliveries' },
-          () => {
-            fetchLatest();
-          }
-        )
-        .subscribe();
+    if (initialMatch) {
+      saveMatchLocal(initialMatch).catch(() => {});
+      return;
     }
 
-    const poll = setInterval(fetchLatest, 3000);
+    let cancelled = false;
+    getMatchLocal(matchId)
+      .then((local) => {
+        if (cancelled || !local) return;
+        setMatch((prev) => prev ?? local);
+        setState((prev) => prev ?? recomputeMatchState(local));
+        setLoading(false);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [matchId, initialMatch]);
+
+  // Initial network fetch only when not already hydrated from Server Component
+  useEffect(() => {
+    if (hasInitialRef.current) {
+      hasInitialRef.current = false;
+      return;
+    }
+    fetchLatest();
+  }, [fetchLatest]);
+
+  // Filtered Supabase Realtime + adaptive fallback polling
+  const realtimeMatchUuid =
+    match?.id ??
+    (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(matchId)
+      ? matchId
+      : null);
+
+  useEffect(() => {
+    const sb = getSupabaseBrowserClient();
+    let channel: ReturnType<NonNullable<typeof sb>['channel']> | null = null;
+    let realtimeSubscribed = false;
+
+    if (sb && realtimeMatchUuid) {
+      const filter = `match_id=eq.${realtimeMatchUuid}`;
+      channel = sb
+        .channel(`match-${realtimeMatchUuid}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'match_snapshots', filter },
+          () => {
+            fetchLatest();
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'deliveries', filter },
+          () => {
+            fetchLatest();
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'match_configurations', filter },
+          () => {
+            fetchLatest();
+          }
+        )
+        .subscribe((status) => {
+          realtimeSubscribed = status === 'SUBSCRIBED';
+        });
+    }
+
+    // Light safety-net poll: 25s when Realtime is active, 8s when Realtime is unavailable, only if visible
+    const poll = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (realtimeSubscribed) {
+        // Still allow infrequent safety sync every 25s via counter
+        return;
+      }
+      fetchLatest();
+    }, 8000);
+
+    const safetyPoll = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (realtimeSubscribed) {
+        fetchLatest();
+      }
+    }, 25000);
+
     return () => {
       clearInterval(poll);
+      clearInterval(safetyPoll);
       if (sb && channel) {
         sb.removeChannel(channel);
       }
     };
-  }, [matchId, fetchLatest]);
+  }, [realtimeMatchUuid, fetchLatest]);
 
   return { match, state, loading, error, refresh: fetchLatest, setMatch, setState };
 }

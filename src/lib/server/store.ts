@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import type {
   DeliveryEvent,
   DoubleTroubleNomination,
+  MatchConfig,
   MatchEventLog,
   MatchPreset,
   MatchRecord,
@@ -571,22 +572,53 @@ export async function getMatchByIdOrPublicId(idOrPublicId: string): Promise<Matc
     );
     const { data: matchRow } = await sb
       .from('matches')
-      .select('*')
+      .select('*, match_configurations(config), match_teams(*), match_players(*)')
       .eq(isUuid ? 'id' : 'public_id', idOrPublicId)
       .maybeSingle();
     if (!matchRow) return null;
 
-    const [{ data: cfg }, { data: teams }, { data: players }, { data: deliveries }, { data: events }] =
-      await Promise.all([
-        sb.from('match_configurations').select('config').eq('match_id', matchRow.id).single(),
-        sb.from('match_teams').select('*').eq('match_id', matchRow.id),
-        sb.from('match_players').select('*').eq('match_id', matchRow.id),
-        sb.from('deliveries').select('*, wickets(*)').eq('match_id', matchRow.id).order('sequence_no'),
-        sb.from('match_events').select('*').eq('match_id', matchRow.id).order('created_at', { ascending: false }),
-      ]);
+    const [{ data: deliveries }, { data: events }] = await Promise.all([
+      sb.from('deliveries').select('*, wickets(*)').eq('match_id', matchRow.id).order('sequence_no'),
+      sb
+        .from('match_events')
+        .select('*')
+        .eq('match_id', matchRow.id)
+        .order('created_at', { ascending: false })
+        .limit(150),
+    ]);
 
-    const teamA = teams?.find((t) => t.side === 'A');
-    const teamB = teams?.find((t) => t.side === 'B');
+    const cfgRaw = matchRow.match_configurations as
+      | { config?: MatchConfig }
+      | Array<{ config?: MatchConfig }>
+      | null;
+    const cfg = {
+      config: Array.isArray(cfgRaw) ? cfgRaw[0]?.config : cfgRaw?.config,
+    };
+    const teams = (matchRow.match_teams ?? []) as Array<{
+      id: string;
+      side: 'A' | 'B';
+      name: string;
+      short_name?: string;
+      logo_url?: string;
+      primary_color?: string;
+    }>;
+    const players = (matchRow.match_players ?? []) as Array<{
+      id: string;
+      match_team_id: string;
+      player_id?: string | null;
+      name: string;
+      jersey_number?: number;
+      batting_style?: string;
+      bowling_style?: string;
+      playing_role?: string;
+      is_playing_xi?: boolean;
+      is_substitute?: boolean;
+      is_captain?: boolean;
+      is_wicketkeeper?: boolean;
+    }>;
+
+    const teamA = teams.find((t) => t.side === 'A');
+    const teamB = teams.find((t) => t.side === 'B');
     const mapPlayers = (teamId?: string, side: 'A' | 'B' = 'A') =>
       (players ?? [])
         .filter((p) => p.match_team_id === teamId)
@@ -599,10 +631,10 @@ export async function getMatchByIdOrPublicId(idOrPublicId: string): Promise<Matc
           battingStyle: p.batting_style,
           bowlingStyle: p.bowling_style,
           playingRole: p.playing_role,
-          isPlayingXI: p.is_playing_xi,
-          isSubstitute: p.is_substitute,
-          isCaptain: p.is_captain,
-          isWicketkeeper: p.is_wicketkeeper,
+          isPlayingXI: p.is_playing_xi ?? true,
+          isSubstitute: p.is_substitute ?? false,
+          isCaptain: p.is_captain ?? false,
+          isWicketkeeper: p.is_wicketkeeper ?? false,
         }));
 
     return {
@@ -827,6 +859,71 @@ export async function deleteMatch(id: string): Promise<boolean> {
   if (db.matches.length === before) return false;
   delete db.matchAccess[id];
   delete db.scoringSessions[id];
+  writeLocalDB(db);
+  return true;
+}
+
+export async function renameMatchPlayer(
+  matchId: string,
+  matchPlayerId: string,
+  name: string
+): Promise<boolean> {
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb
+      .from('match_players')
+      .update({ name: trimmed })
+      .eq('id', matchPlayerId)
+      .eq('match_id', matchId);
+    if (!error) return true;
+  }
+
+  const db = readLocalDB();
+  const m = db.matches.find((x) => x.id === matchId);
+  if (!m) return false;
+  let updated = false;
+  for (const side of ['A', 'B'] as const) {
+    const p = m.teams[side].players.find((pl) => pl.id === matchPlayerId);
+    if (p) {
+      p.name = trimmed;
+      updated = true;
+    }
+  }
+  if (!updated) return false;
+  m.updatedAt = new Date().toISOString();
+  writeLocalDB(db);
+  return true;
+}
+
+export async function updateMatchTvPrefs(
+  matchId: string,
+  prefs: NonNullable<MatchConfig['tvDisplayPrefs']>
+): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { data: cfgRow } = await sb
+      .from('match_configurations')
+      .select('config')
+      .eq('match_id', matchId)
+      .single();
+    if (cfgRow) {
+      const nextConfig = { ...(cfgRow.config ?? {}), tvDisplayPrefs: prefs };
+      const { error } = await sb
+        .from('match_configurations')
+        .update({ config: nextConfig })
+        .eq('match_id', matchId);
+      if (!error) return true;
+    }
+  }
+
+  const db = readLocalDB();
+  const m = db.matches.find((x) => x.id === matchId);
+  if (!m) return false;
+  m.config = { ...m.config, tvDisplayPrefs: prefs };
+  m.updatedAt = new Date().toISOString();
   writeLocalDB(db);
   return true;
 }

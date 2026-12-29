@@ -3,6 +3,8 @@
 // Pure TypeScript types (zero React/UI dependencies)
 // ============================================================================
 
+import type { TvDisplayPrefs } from '@/lib/tv-display-prefs';
+
 export type DismissalType =
   | 'bowled'
   | 'caught'
@@ -157,6 +159,7 @@ export interface MatchConfig {
   extras: ExtrasConfig;
   groundRules: GroundRulesConfig;
   doubleTrouble?: DoubleTroubleConfig;
+  tvDisplayPrefs?: TvDisplayPrefs;
 }
 
 export interface MatchPreset {
@@ -367,6 +370,7 @@ export interface InningsState {
   closureReason: string | null;
   needsNewBowler: boolean;
   needsNewBatter: boolean;
+  incomingBatterId?: string | null;
   batters: Record<string, BatterInningsStats>;
   battingOrder: string[];
   bowlers: Record<string, BowlerInningsStats>;

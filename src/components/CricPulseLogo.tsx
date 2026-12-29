@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useId } from 'react';
 
 interface CricPulseLogoProps {
   showWordmark?: boolean;
@@ -11,6 +13,10 @@ export function CricPulseLogo({
   showTagline = false,
   size = 'md',
 }: CricPulseLogoProps) {
+  const uid = useId().replace(/:/g, '');
+  const outerGradId = `cpLogoOuter-${uid}`;
+  const innerGradId = `cpLogoInner-${uid}`;
+
   const iconDim = size === 'sm' ? 'w-8 h-8' : size === 'lg' ? 'w-11 h-11' : 'w-9 h-9';
   const textSize = size === 'sm' ? 'text-sm' : size === 'lg' ? 'text-xl' : 'text-base';
 
@@ -23,12 +29,12 @@ export function CricPulseLogo({
         className={`${iconDim} shrink-0 rounded-lg`}
       >
         <defs>
-          <linearGradient id="cpLogoOuter" x1="0%" y1="100%" x2="100%" y2="0%">
+          <linearGradient id={outerGradId} x1="0%" y1="100%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#FF6B00" />
             <stop offset="50%" stopColor="#C218FF" />
             <stop offset="100%" stopColor="#6A00FF" />
           </linearGradient>
-          <linearGradient id="cpLogoInner" x1="0%" y1="100%" x2="100%" y2="0%">
+          <linearGradient id={innerGradId} x1="0%" y1="100%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#C218FF" />
             <stop offset="100%" stopColor="#6A00FF" />
           </linearGradient>
@@ -41,17 +47,17 @@ export function CricPulseLogo({
           height="122"
           rx="24"
           fill="none"
-          stroke="url(#cpLogoOuter)"
+          stroke={`url(#${outerGradId})`}
           strokeWidth="3"
           opacity="0.75"
         />
         <path
           d="M 38 98 C 14 78, 16 42, 46 28 C 62 21, 78 24, 92 31 C 74 26, 54 31, 42 46 C 28 63, 30 85, 52 96 C 64 102, 78 102, 92 96 C 76 108, 54 110, 38 98 Z"
-          fill="url(#cpLogoOuter)"
+          fill={`url(#${outerGradId})`}
         />
         <path
           d="M 46 86 C 30 72, 32 48, 52 38 C 64 32, 76 34, 86 40 C 72 37, 58 42, 50 52 C 41 64, 43 78, 58 86 C 68 91, 78 90, 88 86 C 75 94, 58 95, 46 86 Z"
-          fill="url(#cpLogoInner)"
+          fill={`url(#${innerGradId})`}
         />
         <path
           d="M 52 68 Q 68 50 86 40"

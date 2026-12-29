@@ -22,33 +22,66 @@ interface Particle {
 
 const OCCASION_META: Record<
   Occasion,
-  { label: string; sub: string; bg: string; border: string; colors: string[]; duration: number }
+  {
+    numeral: string;
+    title: string;
+    subtitle: string;
+    primary: string;
+    secondary: string;
+    glow: string;
+    colors: string[];
+    duration: number;
+  }
 > = {
   four: {
-    label: 'FOUR!',
-    sub: 'Boundary',
-    bg: '#FF6B00',
-    border: '#FFFFFF',
-    colors: ['#FF6B00', '#C218FF', '#FFFFFF', '#FBBF24'],
-    duration: 1800,
+    numeral: '4',
+    title: 'FOUR',
+    subtitle: 'BOUNDARY',
+    primary: '#FF6B00',
+    secondary: '#FBBF24',
+    glow: 'radial-gradient(circle at center, rgba(255,107,0,0.42) 0%, rgba(19,19,46,0.72) 70%)',
+    colors: ['#FF6B00', '#FBBF24', '#FFFFFF', '#C218FF'],
+    duration: 1950,
   },
   six: {
-    label: 'SIX!',
-    sub: 'Maximum',
-    bg: '#6A00FF',
-    border: '#C218FF',
+    numeral: '6',
+    title: 'SIX!',
+    subtitle: 'MAXIMUM',
+    primary: '#6A00FF',
+    secondary: '#C218FF',
+    glow: 'radial-gradient(circle at center, rgba(194,24,255,0.45) 0%, rgba(17,15,41,0.78) 70%)',
     colors: ['#6A00FF', '#C218FF', '#FF6B00', '#FFFFFF'],
-    duration: 2400,
+    duration: 2350,
   },
   wicket: {
-    label: 'WICKET!',
-    sub: 'Out',
-    bg: '#DC2626',
-    border: '#FF6B00',
+    numeral: 'OUT',
+    title: 'WICKET!',
+    subtitle: 'BOWLED / DISMISSED',
+    primary: '#DC2626',
+    secondary: '#FF6B00',
+    glow: 'radial-gradient(circle at center, rgba(220,38,38,0.48) 0%, rgba(15,12,24,0.82) 72%)',
     colors: ['#DC2626', '#FF6B00', '#FBBF24', '#FFFFFF'],
-    duration: 2100,
+    duration: 2200,
   },
 };
+
+function WicketStumpsGraphic() {
+  return (
+    <svg
+      viewBox="0 0 120 96"
+      className="w-20 h-16 sm:w-28 sm:h-22 mx-auto drop-shadow-[0_8px_24px_rgba(220,38,38,0.6)]"
+      aria-hidden="true"
+    >
+      {/* Left, Middle, Right Stumps */}
+      <rect x="33" y="28" width="7" height="62" rx="3" fill="#F8FAFC" transform="rotate(-7 36 90)" />
+      <rect x="56.5" y="24" width="7" height="66" rx="3" fill="#FFFFFF" />
+      <rect x="80" y="28" width="7" height="62" rx="3" fill="#F8FAFC" transform="rotate(8 83 90)" />
+      {/* Flying Bails */}
+      <rect x="36" y="18" width="20" height="5" rx="2.5" fill="#FBBF24" className="cp-bail-left" />
+      <rect x="64" y="18" width="20" height="5" rx="2.5" fill="#FF6B00" className="cp-bail-right" />
+    </svg>
+  );
+}
 
 export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -57,7 +90,7 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
   const initializedRef = useRef(false);
   const lastSeqRef = useRef<number>(0);
 
-  const [banner, setBanner] = useState<Occasion | null>(null);
+  const [banner, setBanner] = useState<{ occasion: Occasion; key: number } | null>(null);
 
   const runParticles = (occasion: Occasion) => {
     const canvas = canvasRef.current;
@@ -73,7 +106,14 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
     const meta = OCCASION_META[occasion];
     const particles: Particle[] = [];
 
-    const spawnBurst = (ox: number, oy: number, count: number, angleMin: number, angleMax: number, speedMax: number) => {
+    const spawnBurst = (
+      ox: number,
+      oy: number,
+      count: number,
+      angleMin: number,
+      angleMax: number,
+      speedMax: number
+    ) => {
       for (let i = 0; i < count; i++) {
         const angle = angleMin + Math.random() * (angleMax - angleMin);
         const speed = 4 + Math.random() * speedMax;
@@ -87,21 +127,21 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
           alpha: 1,
           rotation: Math.random() * Math.PI * 2,
           vr: (Math.random() - 0.5) * 0.25,
-          gravity: occasion === 'wicket' ? 0.22 : 0.18,
+          gravity: occasion === 'wicket' ? 0.22 : 0.16,
           shape: Math.random() > 0.35 ? 'rect' : 'circle',
         });
       }
     };
 
     if (occasion === 'four') {
-      spawnBurst(0, h * 0.72, 42, -Math.PI * 0.42, -Math.PI * 0.1, 11);
-      spawnBurst(w, h * 0.72, 42, -Math.PI * 0.9, -Math.PI * 0.58, 11);
+      spawnBurst(0, h * 0.65, 45, -Math.PI * 0.42, -Math.PI * 0.08, 12);
+      spawnBurst(w, h * 0.65, 45, -Math.PI * 0.92, -Math.PI * 0.58, 12);
     } else if (occasion === 'six') {
-      spawnBurst(w * 0.15, h, 55, -Math.PI * 0.65, -Math.PI * 0.28, 14);
-      spawnBurst(w * 0.85, h, 55, -Math.PI * 0.72, -Math.PI * 0.35, 14);
-      spawnBurst(w * 0.5, h * 0.35, 45, 0, Math.PI * 2, 9);
+      spawnBurst(w * 0.16, h, 55, -Math.PI * 0.65, -Math.PI * 0.28, 15);
+      spawnBurst(w * 0.84, h, 55, -Math.PI * 0.72, -Math.PI * 0.35, 15);
+      spawnBurst(w * 0.5, h * 0.45, 50, 0, Math.PI * 2, 10);
     } else {
-      spawnBurst(w * 0.5, h * 0.18, 70, 0, Math.PI * 2, 10);
+      spawnBurst(w * 0.5, h * 0.35, 72, 0, Math.PI * 2, 11);
     }
 
     const step = () => {
@@ -142,7 +182,7 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
     };
 
     rafRef.current = requestAnimationFrame(step);
-    setBanner(occasion);
+    setBanner({ occasion, key: Date.now() });
     timerRef.current = setTimeout(() => {
       setBanner(null);
     }, meta.duration);
@@ -170,7 +210,11 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
     lastSeqRef.current = latest.sequenceNo;
 
     let occasion: Occasion | null = null;
-    if (latest.wicket && !latest.wicket.isRetiredHurt && latest.wicket.dismissalType !== 'retired_hurt') {
+    if (
+      latest.wicket &&
+      !latest.wicket.isRetiredHurt &&
+      latest.wicket.dismissalType !== 'retired_hurt'
+    ) {
       occasion = 'wicket';
     } else if (latest.isBoundarySix) {
       occasion = 'six';
@@ -189,6 +233,11 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reducedMotion) {
       runParticles(occasion);
+    } else {
+      const meta = OCCASION_META[occasion];
+      setBanner({ occasion, key: Date.now() });
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setBanner(null), meta.duration);
     }
   }, [deliveries]);
 
@@ -199,23 +248,72 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
     };
   }, []);
 
-  const meta = banner ? OCCASION_META[banner] : null;
+  const meta = banner ? OCCASION_META[banner.occasion] : null;
 
   return (
     <div className="fixed inset-0 pointer-events-none z-40 overflow-hidden">
-      <canvas ref={canvasRef} className="w-full h-full block" />
-      {meta && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 px-6 py-3 rounded-2xl shadow-2xl border-2 text-white text-center animate-bounce"
-          style={{ backgroundColor: meta.bg, borderColor: meta.border }}
+      {/* Full-Screen Broadcast Radial Backdrop + Light Sweep */}
+      {banner && meta && (
+        <div
+          key={`bg-${banner.key}`}
+          className="absolute inset-0 cp-stinger-backdrop flex items-center justify-center px-4"
+          style={{ background: meta.glow }}
         >
-          <div className="text-2xl sm:text-3xl font-black tracking-tight leading-none">
-            {meta.label}
-          </div>
-          <div className="text-[11px] font-bold uppercase tracking-widest opacity-90 mt-1">
-            {meta.sub}
+          {/* Diagonal Broadcast Light Sweep */}
+          <div
+            className="cp-light-sweep absolute inset-y-0 w-1/3 pointer-events-none"
+            style={{
+              background: `linear-gradient(90deg, transparent, ${meta.secondary}55, transparent)`,
+            }}
+          />
+
+          {/* Expanding Shockwave Ring */}
+          <div
+            className="cp-ring-pulse absolute w-52 h-52 sm:w-80 sm:h-80 rounded-full border-4"
+            style={{ borderColor: meta.secondary }}
+          />
+
+          {/* Center Broadcast Graphic */}
+          <div className="cp-stinger-zoom relative z-10 text-center max-w-xl w-full flex flex-col items-center">
+            {banner.occasion === 'wicket' ? (
+              <WicketStumpsGraphic />
+            ) : (
+              <div
+                className="font-black italic leading-none tracking-tighter select-none"
+                style={{
+                  fontSize: 'clamp(6.5rem, 22vw, 13.5rem)',
+                  backgroundImage: `linear-gradient(180deg, #FFFFFF 15%, ${meta.secondary} 65%, ${meta.primary} 100%)`,
+                  WebkitBackgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                  filter: `drop-shadow(0 10px 32px ${meta.primary})`,
+                }}
+              >
+                {meta.numeral}
+              </div>
+            )}
+
+            {/* Sleek Broadcast Ribbon */}
+            <div
+              className="cp-ribbon-slide mt-1 sm:mt-2 px-6 sm:px-10 py-2.5 sm:py-3.5 rounded-xl border-2 shadow-2xl inline-flex flex-col items-center"
+              style={{
+                background: `linear-gradient(135deg, ${meta.primary}, ${meta.secondary})`,
+                borderColor: '#FFFFFF',
+                boxShadow: `0 14px 40px -6px ${meta.primary}`,
+              }}
+            >
+              <span className="text-2xl sm:text-5xl font-black italic tracking-wider text-white uppercase leading-none">
+                {meta.title}
+              </span>
+              <span className="text-[10px] sm:text-xs font-extrabold tracking-[0.28em] text-white/95 uppercase mt-1">
+                {meta.subtitle}
+              </span>
+            </div>
           </div>
         </div>
       )}
+
+      {/* Confetti / Fireworks Layer */}
+      <canvas ref={canvasRef} className="relative z-20 w-full h-full block" />
     </div>
   );
 }
