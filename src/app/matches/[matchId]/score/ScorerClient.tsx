@@ -652,10 +652,10 @@ function ScorerContent({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)] text-[var(--cp-text)] flex flex-col">
+    <div className="h-[100dvh] overflow-hidden bg-[var(--cp-bg)] text-[var(--cp-text)] flex flex-col">
       <CelebrationOverlay deliveries={match.deliveries} />
       {/* Compact Match Header */}
-      <header className="px-3 sm:px-6 h-14 bg-[var(--cp-surface)] border-b border-[var(--cp-border)] flex items-center justify-between gap-2 sticky top-0 z-20">
+      <header className="shrink-0 px-3 sm:px-6 h-12 sm:h-14 bg-[var(--cp-surface)] border-b border-[var(--cp-border)] flex items-center justify-between gap-2 z-20">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             href={`/matches/${match.publicId}`}
@@ -720,11 +720,11 @@ function ScorerContent({
       </header>
 
       {/* Main Responsive Scoring Workspace */}
-      <div className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 flex flex-col lg:grid lg:grid-cols-12 gap-4 lg:items-start">
+      <div className="flex-1 min-h-0 max-w-7xl w-full mx-auto p-2.5 sm:p-6 flex flex-col justify-between lg:grid lg:grid-cols-12 gap-2 sm:gap-4 lg:items-start overflow-hidden">
         {/* Left Column (Score, Batters, Bowler, Recent Balls) */}
-        <div className="lg:col-span-7 space-y-3 sm:space-y-4">
+        <div className="lg:col-span-7 flex flex-col gap-2 sm:gap-3.5 min-h-0 overflow-y-auto lg:overflow-visible">
           {/* Score Panel */}
-          <div className="cp-card p-4 sm:p-5 space-y-3">
+          <div className="cp-card p-3 sm:p-5 space-y-1.5 sm:space-y-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--cp-primary)]">
                 {battingTeam.name} Batting
@@ -853,8 +853,8 @@ function ScorerContent({
           </div>
 
           {/* Batters & Bowler Compact Controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="cp-card p-3 space-y-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="cp-card p-2 sm:p-3 space-y-1 sm:space-y-1.5">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[var(--cp-primary)]">
                 <span>Striker *</span>
                 <span className="font-mono tabular-nums">
@@ -940,7 +940,7 @@ function ScorerContent({
               </div>
             </div>
 
-            <div className="cp-card p-3 space-y-1.5">
+            <div className="cp-card p-2 sm:p-3 space-y-1 sm:space-y-1.5 col-span-2 sm:col-span-1">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[var(--cp-text-muted)]">
                 <span>Bowler {inn?.needsNewBowler ? '(New!)' : ''}</span>
                 <span className="font-mono tabular-nums">
@@ -984,18 +984,18 @@ function ScorerContent({
           </div>
 
           {/* Recent Deliveries (Fixed label, horizontally scrollable balls) */}
-          <div className="cp-card p-3 flex items-center gap-2.5">
+          <div className="cp-card p-2 sm:p-3 flex items-center gap-2 shrink-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--cp-text-muted)] shrink-0">
               Recent
             </span>
-            <div className="flex items-center gap-2 overflow-x-auto flex-1 min-w-0 py-0.5">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-1 min-w-0 py-0.5">
               {(inn?.recentBalls ?? []).length === 0 ? (
                 <span className="text-xs text-[var(--cp-text-muted)]">No balls bowled yet</span>
               ) : (
                 (inn?.recentBalls ?? []).slice(-12).map((b) => (
                   <span
                     key={b.deliveryId}
-                    className={`min-w-9 h-9 px-2 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
+                    className={`min-w-7 h-7 sm:min-w-9 sm:h-9 px-1.5 sm:px-2 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
                       b.isWicket
                         ? 'bg-[var(--cp-danger)] text-white'
                         : b.isBoundary
@@ -1012,19 +1012,19 @@ function ScorerContent({
         </div>
 
         {/* Right Column (One-Handed Mobile Keypad / Desktop Scoring Pad) */}
-        <div className="mt-auto lg:mt-0 lg:col-span-5 cp-card p-3.5 sm:p-5 space-y-3 sticky bottom-2 lg:static z-10">
-          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[var(--cp-text-muted)]">
+        <div className="shrink-0 lg:col-span-5 cp-card p-2.5 sm:p-5 space-y-2 sm:space-y-3 z-10">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[var(--cp-text-muted)]">
             <span>Scoring Controls</span>
             <span className="hidden lg:inline font-normal">Keys: 0–6, W, U</span>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
             {[0, 1, 2, 3].map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => commitDelivery({ runsOffBat: r }, `${r} run${r === 1 ? '' : 's'}`)}
-                className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-xl font-black tabular-nums cursor-pointer transition-all"
+                className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all"
               >
                 {r}
               </button>
@@ -1037,14 +1037,14 @@ function ScorerContent({
                   'FOUR!'
                 )
               }
-              className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-xl font-black tabular-nums cursor-pointer transition-all"
+              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all"
             >
               {match.config.extras.boundaryFourRuns}
             </button>
             <button
               type="button"
               onClick={() => commitDelivery({ runsOffBat: 5 }, '5 runs')}
-              className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-xl font-black tabular-nums cursor-pointer transition-all"
+              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all"
             >
               5
             </button>
@@ -1056,7 +1056,7 @@ function ScorerContent({
                   'SIX!'
                 )
               }
-              className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-xl font-black tabular-nums cursor-pointer transition-all"
+              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all"
             >
               {match.config.extras.boundarySixRuns}
             </button>
@@ -1067,13 +1067,13 @@ function ScorerContent({
                 setIncomingBatterId('');
                 setShowWicketModal(true);
               }}
-              className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-danger)] hover:opacity-90 active:scale-[0.97] text-white text-sm font-black uppercase cursor-pointer transition-all"
+              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-danger)] hover:opacity-90 active:scale-[0.97] text-white text-xs sm:text-sm font-black uppercase cursor-pointer transition-all"
             >
               Wicket
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-xs font-bold pt-1">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-xs font-bold">
             <Button
               variant="outline"
               className="min-h-[44px] rounded-xl"
