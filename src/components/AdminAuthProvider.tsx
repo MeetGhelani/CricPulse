@@ -73,6 +73,15 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // If Supabase fell back to /?code=... because the exact redirect URL wasn't allowlisted,
+    // forward the code to /auth/callback so the session cookie is exchanged.
+    if (typeof window !== 'undefined' && window.location.pathname === '/') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('code')) {
+        window.location.replace(`/auth/callback${window.location.search}`);
+        return;
+      }
+    }
     refresh();
     const sb = getSupabaseBrowserClient();
     if (!sb) return;
