@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="h-[100dvh] overflow-hidden flex flex-col md:flex-row bg-[var(--cp-bg)] text-[var(--cp-text)]">
+    <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-[var(--cp-bg)] text-[var(--cp-text)]">
       {/* Desktop Collapsible Sidebar (fixed height, never scrolls with page) */}
       <aside
         className={`no-print hidden md:flex md:flex-col md:h-screen bg-[var(--cp-surface)] text-[var(--cp-text)] shrink-0 border-r border-[var(--cp-border)] transition-all duration-150 ${
@@ -184,7 +184,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
         {/* Desktop Top Header */}
         <header className="no-print hidden md:flex h-16 shrink-0 px-6 bg-[var(--cp-surface)] border-b border-[var(--cp-border)] items-center justify-between gap-4">
           <div className="text-xs font-medium text-[var(--cp-text-muted)]">
@@ -201,8 +201,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Mobile Compact Top Header */}
-        <header className="no-print md:hidden shrink-0 bg-[var(--cp-surface)] text-[var(--cp-text)] px-3 py-2.5 flex items-center justify-between border-b border-[var(--cp-border)] z-30">
+        {/* Mobile Compact Top Header (fixed on mobile so it never scrolls) */}
+        <header className="no-print md:hidden fixed top-0 inset-x-0 h-14 bg-[var(--cp-surface)] text-[var(--cp-text)] px-3 flex items-center justify-between border-b border-[var(--cp-border)] z-30">
           <Link href="/" className="flex items-center min-w-0">
             <CricPulseLogo showWordmark size="sm" />
           </Link>
@@ -219,7 +219,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 min-w-0 overflow-y-auto pb-20 md:pb-8">
+        <main className="flex-1 min-w-0 md:overflow-y-auto pt-14 md:pt-0 pb-20 md:pb-8">
           <div className="max-w-7xl mx-auto p-3 sm:p-5 md:p-8">{children}</div>
         </main>
       </div>
