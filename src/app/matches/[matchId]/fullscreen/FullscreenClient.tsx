@@ -254,6 +254,27 @@ export function FullscreenClient({
   const tossWinnerTeam = match.teams[match.tossWinnerSide ?? 'A'];
   const controlsPinned = themeMenuOpen;
 
+  const currentInnDeliveries = match.deliveries.filter(
+    (d) => d.inningsNumber === state.currentInningsNumber && !d.isVoided
+  );
+  const isInningsIdle = currentInnDeliveries.length === 0 && !state.resultSummary;
+  const isPreMatchShowcase = isInningsIdle && state.currentInningsNumber === 1;
+  const isInningsBreakShowcase =
+    isInningsIdle && state.currentInningsNumber > 1 && Boolean(prevInn);
+
+  const prevTopBatters = prevInn
+    ? Object.values(prevInn.batters)
+        .filter((b) => b.balls > 0 || b.runs > 0)
+        .sort((a, b) => b.runs - a.runs || a.balls - b.balls)
+        .slice(0, 2)
+    : [];
+  const prevTopBowlers = prevInn
+    ? Object.values(prevInn.bowlers)
+        .filter((b) => b.legalBalls > 0 || b.runsConceded > 0)
+        .sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded)
+        .slice(0, 2)
+    : [];
+
   const lightThemes = TV_THEMES.filter((x) => x.mode === 'light');
   const darkThemes = TV_THEMES.filter((x) => x.mode === 'dark');
 
@@ -453,8 +474,173 @@ export function FullscreenClient({
         </div>
       </div>
 
-      {/* Main Score & Crease */}
-      <div className="my-auto py-2 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center">
+      {isPreMatchShowcase ? (
+        /* PRE-MATCH FULLSCREEN SHOWCASE */
+        <div className="my-auto py-3 sm:py-6 space-y-5 sm:space-y-8">
+          <div className="text-center space-y-2 sm:space-y-3">
+            <span
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest border"
+              style={{
+                backgroundColor: t.surface,
+                borderColor: t.accent,
+                color: t.accent,
+              }}
+            >
+              <Radio className="w-3.5 h-3.5" /> Match Starting Soon
+            </span>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-8 pt-1">
+              <div className="flex items-center gap-3">
+                <span
+                  className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-black text-base sm:text-xl shrink-0"
+                  style={{ backgroundColor: t.accent, color: t.accentFg }}
+                >
+                  {match.teams.A.shortName}
+                </span>
+                <span className="text-xl sm:text-4xl lg:text-5xl font-black tracking-tight">
+                  {match.teams.A.name}
+                </span>
+              </div>
+              <span
+                className="text-sm sm:text-2xl font-black uppercase tracking-widest"
+                style={{ color: t.muted }}
+              >
+                VS
+              </span>
+              <div className="flex items-center gap-3">
+                <span
+                  className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-black text-base sm:text-xl text-white shrink-0"
+                  style={{ backgroundColor: t.accent2 ?? t.accent }}
+                >
+                  {match.teams.B.shortName}
+                </span>
+                <span className="text-xl sm:text-4xl lg:text-5xl font-black tracking-tight">
+                  {match.teams.B.name}
+                </span>
+              </div>
+            </div>
+            <div className="text-xs sm:text-lg font-semibold" style={{ color: t.muted }}>
+              {tossWinnerTeam.name} won the toss and chose to {match.tossDecision ?? 'bat'} •{' '}
+              {match.config.oversPerInnings ?? '∞'} overs ({match.config.ballsPerOver}b/ov)
+              {match.config.doubleTrouble?.enabled
+                ? ` • Double Trouble (Target ${match.config.doubleTrouble.targetRuns})`
+                : ''}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 max-w-5xl mx-auto w-full">
+            {[match.teams.A, match.teams.B].map((tm) => (
+              <div
+                key={tm.id}
+                className="rounded-2xl border p-4 sm:p-6 space-y-3"
+                style={{ backgroundColor: t.surface, borderColor: t.border }}
+              >
+                <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: t.border }}>
+                  <span className="font-black text-sm sm:text-lg uppercase tracking-wide">
+                    {tm.name} ({tm.shortName})
+                  </span>
+                  <span className="text-xs font-semibold" style={{ color: t.muted }}>
+                    {tm.players.length} Players
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:text-base">
+                  {tm.players.map((p) => (
+                    <div key={p.id} className="truncate font-medium">
+                      {p.name}
+                      {p.isCaptain ? (
+                        <span className="ml-1 text-[10px] font-black" style={{ color: t.accent }}>
+                          (C)
+                        </span>
+                      ) : null}
+                      {p.isWicketkeeper ? (
+                        <span className="ml-1 text-[10px] font-black" style={{ color: t.success }}>
+                          (WK)
+                        </span>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : isInningsBreakShowcase && prevInn ? (
+        /* INNINGS BREAK / CHASE PREVIEW FULLSCREEN SHOWCASE */
+        <div className="my-auto py-3 sm:py-6 space-y-5 sm:space-y-8 max-w-5xl mx-auto w-full">
+          <div className="text-center space-y-3">
+            <span
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest border"
+              style={{
+                backgroundColor: t.surface,
+                borderColor: t.accent,
+                color: t.accent,
+              }}
+            >
+              Innings Break • Chase Starting Soon
+            </span>
+            <div className="text-2xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight">
+              <span style={{ color: t.accent2 ?? t.accent }}>{battingTeam.name}</span> need{' '}
+              <span style={{ color: t.accent }}>{inn?.requiredRuns ?? 0}</span> runs from{' '}
+              <span style={{ color: t.accent }}>{inn?.ballsRemaining ?? '∞'}</span> balls
+            </div>
+            <div className="text-sm sm:text-xl font-mono font-bold" style={{ color: t.muted }}>
+              Target: {inn?.targetRuns ?? prevInn.totalRuns + 1} • Required Run Rate:{' '}
+              {inn?.requiredRunRate?.toFixed(2) ?? '—'}
+            </div>
+          </div>
+
+          <div
+            className="rounded-2xl border p-4 sm:p-7 space-y-4"
+            style={{ backgroundColor: t.surface, borderColor: t.border }}
+          >
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
+              style={{ borderColor: t.border }}
+            >
+              <span className="text-xs sm:text-base font-bold uppercase tracking-wider" style={{ color: t.muted }}>
+                1st Innings Summary
+              </span>
+              <span className="text-lg sm:text-3xl font-black tabular-nums">
+                {match.teams[prevInn.battingSide].name} {prevInn.totalRuns}/{prevInn.totalWickets}{' '}
+                <span className="text-sm sm:text-xl font-semibold" style={{ color: t.muted }}>
+                  ({prevInn.oversDisplay} ov)
+                </span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-base">
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: t.muted }}>
+                  Top Batters
+                </div>
+                {prevTopBatters.map((b) => (
+                  <div key={b.playerId} className="flex justify-between font-semibold">
+                    <span className="truncate pr-2">{b.name}</span>
+                    <span className="font-mono tabular-nums" style={{ color: t.accent }}>
+                      {b.runs} ({b.balls})
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: t.muted }}>
+                  Top Bowlers
+                </div>
+                {prevTopBowlers.map((b) => (
+                  <div key={b.playerId} className="flex justify-between font-semibold">
+                    <span className="truncate pr-2">{b.name}</span>
+                    <span className="font-mono tabular-nums">
+                      {b.wickets}-{b.runsConceded} ({b.oversDisplay})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Main Score & Crease */}
+          <div className="my-auto py-2 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center">
         <div className="lg:col-span-6 space-y-2 sm:space-y-4">
           <div
             className="text-base sm:text-2xl lg:text-3xl font-extrabold uppercase tracking-wide"
@@ -695,6 +881,8 @@ export function FullscreenClient({
             ))}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

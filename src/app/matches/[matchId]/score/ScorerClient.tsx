@@ -722,9 +722,9 @@ function ScorerContent({
       {/* Main Responsive Scoring Workspace */}
       <div className="flex-1 min-h-0 max-w-7xl w-full mx-auto p-2.5 sm:p-6 flex flex-col justify-between lg:grid lg:grid-cols-12 gap-2 sm:gap-4 lg:items-start overflow-hidden">
         {/* Left Column (Score, Batters, Bowler, Recent Balls) */}
-        <div className="lg:col-span-7 flex flex-col gap-2 sm:gap-3.5 min-h-0 overflow-y-auto lg:overflow-visible">
+        <div className="lg:col-span-7 flex flex-col gap-2 sm:gap-3.5 min-h-0 overflow-visible">
           {/* Score Panel */}
-          <div className="cp-card p-3 sm:p-5 space-y-1.5 sm:space-y-3 shrink-0">
+          <div className="cp-card p-2.5 sm:p-5 space-y-1 sm:space-y-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--cp-primary)]">
                 {battingTeam.name} Batting
@@ -748,8 +748,8 @@ function ScorerContent({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <div className="text-5xl sm:text-6xl font-black tabular-nums tracking-tight leading-none">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 sm:gap-3">
+              <div className="text-4xl sm:text-6xl font-black tabular-nums tracking-tight leading-none">
                 {inn ? `${inn.totalRuns}/${inn.totalWickets}` : '0/0'}
                 <span className="text-lg sm:text-2xl font-semibold text-[var(--cp-text-muted)] ml-2.5">
                   ({inn?.oversDisplay ?? '0.0'} / {match.config.oversPerInnings ?? '∞'})
@@ -853,12 +853,18 @@ function ScorerContent({
           </div>
 
           {/* Batters & Bowler Compact Controls */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2.5 shrink-0">
-            <div className="cp-card p-2 sm:p-3 space-y-1 sm:space-y-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="cp-card px-2.5 py-2 sm:p-3 space-y-1 sm:space-y-1.5 border-[var(--cp-primary)]/50">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[var(--cp-primary)]">
-                <span>Striker *</span>
-                <span className="font-mono tabular-nums">
-                  {inn?.batters[strikerId]?.runs ?? 0} ({inn?.batters[strikerId]?.balls ?? 0})
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--cp-primary)]" />
+                  Striker *
+                </span>
+                <span className="font-mono tabular-nums text-[var(--cp-text)]">
+                  {inn?.batters[strikerId]?.runs ?? 0}{' '}
+                  <span className="text-[var(--cp-text-muted)] font-normal">
+                    ({inn?.batters[strikerId]?.balls ?? 0})
+                  </span>
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -885,7 +891,7 @@ function ScorerContent({
                     onClick={() => openRenamePlayer(strikerId)}
                     title="Edit striker name"
                     aria-label="Edit striker name"
-                    className="min-w-[34px] min-h-[34px] p-1.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] text-[var(--cp-text-muted)] hover:text-[var(--cp-text)] flex items-center justify-center shrink-0 cursor-pointer"
+                    className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] text-[var(--cp-text-muted)] hover:text-[var(--cp-text)] flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -893,20 +899,28 @@ function ScorerContent({
               </div>
             </div>
 
-            <div className="cp-card p-3 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[var(--cp-text-muted)]">
+            <div className="cp-card px-2.5 py-2 sm:p-3 space-y-1 sm:space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[var(--cp-text-muted)] gap-2">
                 <span>Non-Striker</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const tmp = strikerId;
-                    setStrikerId(nonStrikerId);
-                    setNonStrikerId(tmp);
-                  }}
-                  className="text-[var(--cp-primary)] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <ArrowLeftRight className="w-3 h-3" /> Swap
-                </button>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono tabular-nums text-[var(--cp-text)]">
+                    {inn?.batters[nonStrikerId]?.runs ?? 0}{' '}
+                    <span className="text-[var(--cp-text-muted)] font-normal">
+                      ({inn?.batters[nonStrikerId]?.balls ?? 0})
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tmp = strikerId;
+                      setStrikerId(nonStrikerId);
+                      setNonStrikerId(tmp);
+                    }}
+                    className="text-[var(--cp-primary)] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ArrowLeftRight className="w-3 h-3" /> Swap
+                  </button>
+                </div>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="flex-1 min-w-0">
@@ -932,7 +946,7 @@ function ScorerContent({
                     onClick={() => openRenamePlayer(nonStrikerId)}
                     title="Edit non-striker name"
                     aria-label="Edit non-striker name"
-                    className="min-w-[34px] min-h-[34px] p-1.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] text-[var(--cp-text-muted)] hover:text-[var(--cp-text)] flex items-center justify-center shrink-0 cursor-pointer"
+                    className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] text-[var(--cp-text-muted)] hover:text-[var(--cp-text)] flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -940,11 +954,14 @@ function ScorerContent({
               </div>
             </div>
 
-            <div className="cp-card p-2 sm:p-3 space-y-1 sm:space-y-1.5 col-span-2 sm:col-span-1">
+            <div className="cp-card px-2.5 py-2 sm:p-3 space-y-1 sm:space-y-1.5">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[var(--cp-text-muted)]">
                 <span>Bowler {inn?.needsNewBowler ? '(New!)' : ''}</span>
-                <span className="font-mono tabular-nums">
-                  {inn?.bowlers[bowlerId]?.wickets ?? 0}-{inn?.bowlers[bowlerId]?.runsConceded ?? 0}
+                <span className="font-mono tabular-nums text-[var(--cp-text)]">
+                  {inn?.bowlers[bowlerId]?.wickets ?? 0}-{inn?.bowlers[bowlerId]?.runsConceded ?? 0}{' '}
+                  <span className="text-[var(--cp-text-muted)] font-normal">
+                    ({inn?.bowlers[bowlerId]?.oversDisplay ?? '0.0'})
+                  </span>
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
