@@ -4,6 +4,7 @@ import {
   deleteMatch,
   getMatchByIdOrPublicId,
   renameMatchPlayer,
+  updateMatchCustomTarget,
   updateMatchTvPrefs,
 } from '@/lib/server/store';
 import { recomputeMatchState } from '@/lib/scoring-engine/engine';
@@ -57,6 +58,27 @@ export async function PATCH(
   const body = await req.json().catch(() => null);
   const rename = body?.renamePlayer;
   const tvDisplayPrefs = body?.tvDisplayPrefs;
+  const customTarget = body?.customTarget;
+
+  if (
+    customTarget &&
+    typeof customTarget.inningsNumber === 'number' &&
+    (customTarget.targetRuns === null || typeof customTarget.targetRuns === 'number')
+  ) {
+    const ok = await updateMatchCustomTarget(
+      resolved.targetMatchId,
+      customTarget.inningsNumber,
+      customTarget.targetRuns
+    );
+    if (!ok) {
+      return NextResponse.json({ error: 'Failed to update target' }, { status: 400 });
+    }
+    const updated = await getMatchByIdOrPublicId(resolved.targetMatchId);
+    if (!updated) {
+      return NextResponse.json({ error: 'Match not found' }, { status: 404 });
+    }
+    return NextResponse.json({ match: updated, state: recomputeMatchState(updated) });
+  }
 
   if (tvDisplayPrefs && typeof tvDisplayPrefs === 'object') {
     const ok = await updateMatchTvPrefs(resolved.targetMatchId, tvDisplayPrefs);

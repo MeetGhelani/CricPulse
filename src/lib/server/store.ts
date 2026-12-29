@@ -1309,6 +1309,75 @@ export async function updateMatchTvPrefs(
   return true;
 }
 
+export async function updateMatchCustomTarget(
+  matchId: string,
+  inningsNumber: number,
+  targetRuns: number | null
+): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { data: cfgRow } = await sb
+      .from('match_configurations')
+      .select('config')
+      .eq('match_id', matchId)
+      .single();
+    if (cfgRow) {
+      const existingTargets = { ...(cfgRow.config?.customTargets ?? {}) };
+      if (targetRuns === null || targetRuns <= 0) {
+        delete existingTargets[inningsNumber];
+      } else {
+        existingTargets[inningsNumber] = targetRuns;
+      }
+      const nextConfig = { ...(cfgRow.config ?? {}), customTargets: existingTargets };
+      const { error } = await sb
+        .from('match_configurations')
+        .update({ config: nextConfig })
+        .eq('match_id', matchId);
+      if (!error) {
+        const updated = await getMatchByIdOrPublicId(matchId);
+        if (updated) {
+          const computed = recomputeMatchState(updated);
+          await sb
+            .from('matches')
+            .update({
+              status: computed.status,
+              current_innings: computed.currentInningsNumber,
+              result_summary: computed.resultSummary ?? null,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', matchId);
+          await sb
+            .from('match_snapshots')
+            .upsert(
+              {
+                match_id: matchId,
+                sequence_no: computed.lastSequenceNo,
+                state: computed,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'match_id' }
+            );
+        }
+        return true;
+      }
+    }
+  }
+
+  const db = readLocalDB();
+  const m = db.matches.find((x) => x.id === matchId);
+  if (!m) return false;
+  const existingTargets = { ...(m.config.customTargets ?? {}) };
+  if (targetRuns === null || targetRuns <= 0) {
+    delete existingTargets[inningsNumber];
+  } else {
+    existingTargets[inningsNumber] = targetRuns;
+  }
+  m.config = { ...m.config, customTargets: existingTargets };
+  m.updatedAt = new Date().toISOString();
+  writeLocalDB(db);
+  return true;
+}
+
 export async function authorizeScorer(
   idOrPublicId: string,
   token: string | null,

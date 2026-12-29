@@ -11,6 +11,7 @@ import {
   RotateCcw,
   ShieldAlert,
   SlidersHorizontal,
+  Target,
   Volume2,
   VolumeX,
   Zap,
@@ -120,6 +121,11 @@ function ScorerContent({
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState<string>('');
 
+  // Custom batting target dialog
+  const [showTargetModal, setShowTargetModal] = useState(false);
+  const [targetInput, setTargetInput] = useState<string>('');
+  const [savingTarget, setSavingTarget] = useState(false);
+
   const deviceId = typeof window !== 'undefined' ? getOrCreateDeviceId() : 'server';
 
   useEffect(() => {
@@ -175,7 +181,8 @@ function ScorerContent({
     const { battingSide, bowlingSide } = getInningsSides(
       innNum,
       match.tossWinnerSide ?? 'A',
-      match.tossDecision ?? 'bat'
+      match.tossDecision ?? 'bat',
+      match.config
     );
     const batPlayers = match.teams[battingSide].players;
     const bowlPlayers = match.teams[bowlingSide].players;
@@ -477,7 +484,8 @@ function ScorerContent({
   const { battingSide, bowlingSide } = getInningsSides(
     activeInnings,
     match.tossWinnerSide ?? 'A',
-    match.tossDecision ?? 'bat'
+    match.tossDecision ?? 'bat',
+    match.config
   );
   const battingTeam = match.teams[battingSide];
   const bowlingTeam = match.teams[bowlingSide];
@@ -563,6 +571,34 @@ function ScorerContent({
       setRenameError('Network error while renaming player.');
     } finally {
       setRenaming(false);
+    }
+  };
+
+  const handleSaveCustomTarget = async (nextTarget: number | null) => {
+    if (!match) return;
+    setSavingTarget(true);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (tokenInput) headers['x-scoring-token'] = tokenInput;
+      const res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          customTarget: { inningsNumber: activeInnings, targetRuns: nextTarget },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.match && data.state) {
+        setMatch(data.match);
+        setState(data.state);
+        await saveMatchLocal(data.match).catch(() => {});
+        broadcastUpdate(data.match, data.state);
+      }
+      setShowTargetModal(false);
+      setFeedback(nextTarget ? `Target set: ${nextTarget}` : 'Target reset');
+      setTimeout(() => setFeedback(''), 1800);
+    } finally {
+      setSavingTarget(false);
     }
   };
 
@@ -742,6 +778,11 @@ function ScorerContent({
                 {battingTeam.name} Batting
               </span>
               <div className="flex items-center gap-1.5 shrink-0">
+                {inn?.isSuperOver && (
+                  <span className="px-2 py-0.5 rounded bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] text-[10px] font-black uppercase whitespace-nowrap">
+                    Super Over
+                  </span>
+                )}
                 {inn?.incomingBatterId && inn.batters[inn.incomingBatterId] && (
                   <span className="px-2 py-0.5 rounded bg-[var(--cp-success)]/15 text-[var(--cp-success)] text-[11px] font-bold whitespace-nowrap">
                     Coming Next: {inn.batters[inn.incomingBatterId].name}
@@ -771,7 +812,7 @@ function ScorerContent({
                 </span>
               </div>
 
-              <div className="flex gap-4 text-xs font-mono">
+              <div className="flex items-end gap-3 sm:gap-4 text-xs font-mono">
                 <div>
                   <span className="text-[var(--cp-text-muted)] block">CRR</span>
                   <span className="text-base font-bold">{inn?.currentRunRate.toFixed(2) ?? '0.00'}</span>
@@ -784,33 +825,55 @@ function ScorerContent({
                     </span>
                   </div>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTargetInput(inn?.targetRuns ? String(inn.targetRuns) : '');
+                    setShowTargetModal(true);
+                  }}
+                  title="Set or edit batting target"
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] text-[11px] font-sans font-semibold text-[var(--cp-text)] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Target className="w-3.5 h-3.5 text-[var(--cp-primary)]" />
+                  <span className="hidden sm:inline">Target</span>
+                </button>
               </div>
             </div>
 
-            {inn?.isCompleted && activeInnings < match.config.inningsPerTeam * 2 && (
-              <div className="p-3 rounded-lg bg-[var(--cp-success)]/10 border border-[var(--cp-success)]/30 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[var(--cp-success)]">
-                  Innings {activeInnings} complete ({inn.closureReason}).
-                </span>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const nextInnNum = activeInnings + 1;
-                    const sides = getInningsSides(
-                      nextInnNum,
-                      match.tossWinnerSide ?? 'A',
-                      match.tossDecision ?? 'bat'
-                    );
-                    setActiveInnings(nextInnNum);
-                    setStrikerId(match.teams[sides.battingSide].players[0]?.id ?? '');
-                    setNonStrikerId(match.teams[sides.battingSide].players[1]?.id ?? '');
-                    setBowlerId(match.teams[sides.bowlingSide].players[0]?.id ?? '');
-                  }}
-                >
-                  Start Innings {activeInnings + 1}
-                </Button>
-              </div>
-            )}
+            {inn?.isCompleted &&
+              (activeInnings < match.config.inningsPerTeam * 2 ||
+                (state.status === 'innings_break' &&
+                  Boolean(state.resultSummary?.includes('Super Over')))) && (
+                <div className="p-3 rounded-lg bg-[var(--cp-success)]/10 border border-[var(--cp-success)]/30 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--cp-success)]">
+                    {activeInnings >= match.config.inningsPerTeam * 2
+                      ? state.resultSummary
+                      : `Innings ${activeInnings} complete (${inn.closureReason}).`}
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const nextInnNum = activeInnings + 1;
+                      const sides = getInningsSides(
+                        nextInnNum,
+                        match.tossWinnerSide ?? 'A',
+                        match.tossDecision ?? 'bat',
+                        match.config
+                      );
+                      setActiveInnings(nextInnNum);
+                      setStrikerId(match.teams[sides.battingSide].players[0]?.id ?? '');
+                      setNonStrikerId(match.teams[sides.battingSide].players[1]?.id ?? '');
+                      setBowlerId(match.teams[sides.bowlingSide].players[0]?.id ?? '');
+                    }}
+                  >
+                    {activeInnings + 1 > match.config.inningsPerTeam * 2
+                      ? activeInnings % 2 === 0
+                        ? 'Start Super Over'
+                        : 'Start Super Over Chase'
+                      : `Start Innings ${activeInnings + 1}`}
+                  </Button>
+                </div>
+              )}
 
             {/* Double Trouble Over Compact Status Panel (only when enabled) */}
             {dtConfig?.enabled && (
@@ -1661,6 +1724,51 @@ function ScorerContent({
             </Button>
           </div>
         </form>
+      </ResponsiveDialog>
+
+      {/* Set Custom Batting Target Dialog */}
+      <ResponsiveDialog
+        open={showTargetModal}
+        onClose={() => setShowTargetModal(false)}
+        title={`Set Target — Innings ${activeInnings}`}
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-xs text-[var(--cp-text-muted)]">
+            Override the batting target for this innings (e.g. reduced overs, DLS, or practice chase).
+          </p>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">Target Runs</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              autoFocus
+              value={targetInput}
+              onChange={(e) => setTargetInput(e.target.value)}
+              placeholder="e.g. 75"
+              className="w-full min-h-[44px] bg-[var(--cp-surface-2)] border border-[var(--cp-border)] rounded-lg px-3 py-2 text-[var(--cp-text)] tabular-nums"
+            />
+          </label>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              disabled={savingTarget}
+              onClick={() => handleSaveCustomTarget(null)}
+            >
+              Reset Auto
+            </Button>
+            <Button
+              type="button"
+              className="flex-1"
+              disabled={savingTarget || !(Number(targetInput) > 0)}
+              onClick={() => handleSaveCustomTarget(Math.max(1, Math.floor(Number(targetInput))))}
+            >
+              {savingTarget ? 'Saving...' : 'Save Target'}
+            </Button>
+          </div>
+        </div>
       </ResponsiveDialog>
     </div>
   );

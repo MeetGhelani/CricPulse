@@ -218,4 +218,172 @@ describe('Scoring Engine', () => {
     expect(check.valid).toBe(false);
     expect(inn.bowlers['b-p1'].maidens).toBe(1);
   });
+
+  it('ends as Match Tied when allowSuperOver is false', () => {
+    const config = createBaseConfig({
+      oversPerInnings: 1,
+      ballsPerOver: 2,
+      allowSuperOver: false,
+    });
+    const match: MatchRecord = {
+      id: 'm-tie',
+      publicId: 'M-TIE',
+      name: 'Tie Match',
+      category: 'custom',
+      ballType: 'tennis',
+      status: 'live',
+      currentInnings: 1,
+      tossWinnerSide: 'A',
+      tossDecision: 'bat',
+      config,
+      teams: {
+        A: { id: 'ta', side: 'A', name: 'Team A', shortName: 'TMA', players: makePlayers('a', 4) },
+        B: { id: 'tb', side: 'B', name: 'Team B', shortName: 'TMB', players: makePlayers('b', 4) },
+      },
+      deliveries: [
+        makeDelivery({ inningsNumber: 1, sequenceNo: 1, runsOffBat: 4 }),
+        makeDelivery({ inningsNumber: 1, sequenceNo: 2, runsOffBat: 0 }),
+        makeDelivery({ inningsNumber: 2, sequenceNo: 3, strikerId: 'b-p1', nonStrikerId: 'b-p2', bowlerId: 'a-p1', runsOffBat: 2 }),
+        makeDelivery({ inningsNumber: 2, sequenceNo: 4, strikerId: 'b-p1', nonStrikerId: 'b-p2', bowlerId: 'a-p1', runsOffBat: 2 }),
+      ],
+      events: [],
+      createdAt: '',
+      updatedAt: '',
+    };
+    const st = recomputeMatchState(match);
+    expect(st.status).toBe('completed');
+    expect(st.resultSummary).toBe('Match Tied');
+    expect(st.winnerSide).toBeNull();
+  });
+
+  it('triggers Super Over on tie when allowSuperOver is true and resolves winner', () => {
+    const config = createBaseConfig({
+      oversPerInnings: 1,
+      ballsPerOver: 2,
+      allowSuperOver: true,
+    });
+    const baseMatch: MatchRecord = {
+      id: 'm-so',
+      publicId: 'M-SO',
+      name: 'SO Match',
+      category: 'custom',
+      ballType: 'tennis',
+      status: 'live',
+      currentInnings: 1,
+      tossWinnerSide: 'A',
+      tossDecision: 'bat',
+      config,
+      teams: {
+        A: { id: 'ta', side: 'A', name: 'Team A', shortName: 'TMA', players: makePlayers('a', 4) },
+        B: { id: 'tb', side: 'B', name: 'Team B', shortName: 'TMB', players: makePlayers('b', 4) },
+      },
+      deliveries: [
+        makeDelivery({ inningsNumber: 1, sequenceNo: 1, runsOffBat: 4 }),
+        makeDelivery({ inningsNumber: 1, sequenceNo: 2, runsOffBat: 0 }),
+        makeDelivery({ inningsNumber: 2, sequenceNo: 3, strikerId: 'b-p1', nonStrikerId: 'b-p2', bowlerId: 'a-p1', runsOffBat: 2 }),
+        makeDelivery({ inningsNumber: 2, sequenceNo: 4, strikerId: 'b-p1', nonStrikerId: 'b-p2', bowlerId: 'a-p1', runsOffBat: 2 }),
+      ],
+      events: [],
+      createdAt: '',
+      updatedAt: '',
+    };
+
+    const tiedState = recomputeMatchState(baseMatch);
+    expect(tiedState.status).toBe('innings_break');
+    expect(tiedState.resultSummary).toBe('Match Tied — Super Over!');
+
+    // Super Over: Team B bats 1st (2 wickets = all out in Super Over)
+    const withSo: MatchRecord = {
+      ...baseMatch,
+      deliveries: [
+        ...baseMatch.deliveries,
+        makeDelivery({
+          inningsNumber: 3,
+          sequenceNo: 5,
+          strikerId: 'b-p1',
+          nonStrikerId: 'b-p2',
+          bowlerId: 'a-p1',
+          runsOffBat: 6,
+          isBoundarySix: true,
+        }),
+        makeDelivery({
+          inningsNumber: 3,
+          sequenceNo: 6,
+          strikerId: 'b-p1',
+          nonStrikerId: 'b-p2',
+          bowlerId: 'a-p1',
+          runsOffBat: 0,
+        }),
+        makeDelivery({
+          inningsNumber: 4,
+          sequenceNo: 7,
+          strikerId: 'a-p1',
+          nonStrikerId: 'a-p2',
+          bowlerId: 'b-p1',
+          runsOffBat: 4,
+          isBoundaryFour: true,
+        }),
+        makeDelivery({
+          inningsNumber: 4,
+          sequenceNo: 8,
+          strikerId: 'a-p1',
+          nonStrikerId: 'a-p2',
+          bowlerId: 'b-p1',
+          runsOffBat: 4,
+          isBoundaryFour: true,
+        }),
+      ],
+    };
+    const finalSo = recomputeMatchState(withSo);
+    expect(finalSo.innings[3].isSuperOver).toBe(true);
+    expect(finalSo.innings[4].targetRuns).toBe(7);
+    expect(finalSo.status).toBe('completed');
+    expect(finalSo.winnerSide).toBe('A');
+    expect(finalSo.resultSummary).toBe('Team A won in Super Over!');
+  });
+
+  it('respects custom batting target overrides in config.customTargets', () => {
+    const config = createBaseConfig({
+      oversPerInnings: 2,
+      ballsPerOver: 6,
+      customTargets: { 2: 5 },
+    });
+    const match: MatchRecord = {
+      id: 'm-ct',
+      publicId: 'M-CT',
+      name: 'Custom Target Match',
+      category: 'custom',
+      ballType: 'tennis',
+      status: 'live',
+      currentInnings: 1,
+      tossWinnerSide: 'A',
+      tossDecision: 'bat',
+      config,
+      teams: {
+        A: { id: 'ta', side: 'A', name: 'Team A', shortName: 'TMA', players: makePlayers('a', 4) },
+        B: { id: 'tb', side: 'B', name: 'Team B', shortName: 'TMB', players: makePlayers('b', 4) },
+      },
+      deliveries: [
+        ...Array.from({ length: 12 }, (_, i) =>
+          makeDelivery({ inningsNumber: 1, sequenceNo: i + 1, runsOffBat: 1 })
+        ),
+        makeDelivery({
+          inningsNumber: 2,
+          sequenceNo: 13,
+          strikerId: 'b-p1',
+          nonStrikerId: 'b-p2',
+          bowlerId: 'a-p1',
+          runsOffBat: 6,
+          isBoundarySix: true,
+        }),
+      ],
+      events: [],
+      createdAt: '',
+      updatedAt: '',
+    };
+    const st = recomputeMatchState(match);
+    expect(st.innings[2].targetRuns).toBe(5);
+    expect(st.status).toBe('completed');
+    expect(st.winnerSide).toBe('B');
+  });
 });

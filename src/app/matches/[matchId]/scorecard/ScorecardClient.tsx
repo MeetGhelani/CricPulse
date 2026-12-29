@@ -67,7 +67,7 @@ export function ScorecardClient({
             <div key={inn.inningsNumber} className="space-y-4">
               <div className="cp-card px-4 sm:px-5 py-3 flex items-center justify-between bg-[var(--cp-surface-2)]">
                 <span className="font-bold text-[var(--cp-text)]">
-                  Innings {inn.inningsNumber}: {batTeam.name}
+                  {inn.isSuperOver ? 'Super Over' : `Innings ${inn.inningsNumber}`}: {batTeam.name}
                 </span>
                 <span className="font-mono font-bold text-lg tabular-nums text-[var(--cp-primary)]">
                   {inn.totalRuns}/{inn.totalWickets} ({inn.oversDisplay} ov)

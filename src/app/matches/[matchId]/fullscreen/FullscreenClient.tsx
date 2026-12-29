@@ -652,6 +652,14 @@ export function FullscreenClient({
             >
               {battingTeam.name} ({battingTeam.shortName})
             </div>
+            {inn?.isSuperOver && (
+              <span
+                className="px-2.5 py-1 rounded-lg text-xs sm:text-base font-black uppercase tracking-wider"
+                style={{ backgroundColor: t.accent, color: t.accentFg }}
+              >
+                SUPER OVER
+              </span>
+            )}
             {inn?.isFreeHit && (
               <span
                 className="px-2.5 py-1 rounded-lg text-xs sm:text-base font-black uppercase tracking-wider"

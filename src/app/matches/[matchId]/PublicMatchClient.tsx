@@ -78,6 +78,11 @@ export function PublicMatchClient({
                 <Radio className="w-3 h-3" /> LIVE
               </span>
             )}
+            {inn?.isSuperOver && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] font-bold uppercase">
+                SUPER OVER
+              </span>
+            )}
             {inn?.isFreeHit && (
               <span className="inline-flex items-center px-2 py-0.5 rounded bg-[var(--cp-warning)]/15 text-[var(--cp-warning)] font-bold uppercase">
                 FREE HIT

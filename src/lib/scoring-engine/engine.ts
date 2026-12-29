@@ -38,14 +38,29 @@ export function isLegalDelivery(delivery: DeliveryEvent, config: MatchConfig): b
   return true;
 }
 
+export function isSuperOverInnings(inningsNumber: number, config: MatchConfig): boolean {
+  return config.inningsPerTeam === 1 && inningsNumber > 2;
+}
+
 export function getInningsSides(
   inningsNumber: number,
   tossWinnerSide: TeamSide = 'A',
-  tossDecision: 'bat' | 'bowl' = 'bat'
+  tossDecision: 'bat' | 'bowl' = 'bat',
+  config?: MatchConfig
 ): { battingSide: TeamSide; bowlingSide: TeamSide } {
   const firstBatting: TeamSide =
     tossDecision === 'bat' ? tossWinnerSide : tossWinnerSide === 'A' ? 'B' : 'A';
   const firstBowling: TeamSide = firstBatting === 'A' ? 'B' : 'A';
+  if (config && isSuperOverInnings(inningsNumber, config)) {
+    const soPair = Math.floor((inningsNumber - 3) / 2);
+    const flip = soPair % 2 === 0;
+    const isFirstOfPair = inningsNumber % 2 === 1;
+    const firstBats = flip ? firstBowling : firstBatting;
+    const secondBats = firstBats === 'A' ? 'B' : 'A';
+    return isFirstOfPair
+      ? { battingSide: firstBats, bowlingSide: secondBats }
+      : { battingSide: secondBats, bowlingSide: firstBats };
+  }
   if (inningsNumber % 2 === 1) {
     return { battingSide: firstBatting, bowlingSide: firstBowling };
   }
@@ -475,14 +490,18 @@ export function computeInningsState(
     bw.economy = calculateRunRate(bw.runsConceded, bw.legalBalls, config.ballsPerOver);
   }
 
+  const superOver = isSuperOverInnings(inningsNumber, config);
   const playingCount = Math.max(
     2,
     battingPlayers.filter((p) => p.isPlayingXI).length || config.playersPerTeam
   );
   const lastManEnabled = config.batting.lastManBatting || config.groundRules.lastPlayerBatting;
-  const maxWickets = lastManEnabled ? playingCount : playingCount - 1;
-  const maxLegalBalls =
-    config.oversPerInnings !== null ? config.oversPerInnings * config.ballsPerOver : null;
+  const maxWickets = superOver ? 2 : lastManEnabled ? playingCount : playingCount - 1;
+  const maxLegalBalls = superOver
+    ? config.ballsPerOver
+    : config.oversPerInnings !== null
+      ? config.oversPerInnings * config.ballsPerOver
+      : null;
 
   const isAllOutOrOversDone =
     totalWickets >= maxWickets || (maxLegalBalls !== null && legalBalls >= maxLegalBalls);
@@ -542,6 +561,7 @@ export function computeInningsState(
     isFreeHit,
     isCompleted,
     isDeclared: false,
+    isSuperOver: superOver,
     closureReason,
     needsNewBowler: isCompleted ? false : needsNewBowler,
     needsNewBatter: isCompleted ? false : needsNewBatter,
@@ -568,11 +588,14 @@ export function recomputeMatchState(match: MatchRecord): MatchState {
   let winnerSide: TeamSide | null = match.winnerSide ?? null;
   let status = match.status;
 
+  const customTargets = match.config.customTargets ?? {};
+
   for (let inn = 1; inn <= totalInnings; inn++) {
     const { battingSide, bowlingSide } = getInningsSides(
       inn,
       match.tossWinnerSide ?? 'A',
-      match.tossDecision ?? 'bat'
+      match.tossDecision ?? 'bat',
+      match.config
     );
 
     const innDeliveries = match.deliveries.filter(
@@ -583,8 +606,8 @@ export function recomputeMatchState(match: MatchRecord): MatchState {
       break;
     }
 
-    let targetRuns: number | null = null;
-    if (inn === 2 && match.config.inningsPerTeam === 1 && inningsMap[1]) {
+    let targetRuns: number | null = customTargets[inn] ?? null;
+    if (targetRuns === null && inn === 2 && match.config.inningsPerTeam === 1 && inningsMap[1]) {
       targetRuns = inningsMap[1].totalRuns + 1;
     }
 
@@ -611,36 +634,144 @@ export function recomputeMatchState(match: MatchRecord): MatchState {
     }
   }
 
-  // Determine match result for single-innings-per-side matches
-  if (match.config.inningsPerTeam === 1 && inningsMap[1]?.isCompleted && inningsMap[2]) {
+  // Determine match result for single-innings-per-side matches (including custom 1st-innings target & Super Over)
+  if (match.config.inningsPerTeam === 1 && inningsMap[1]) {
     const first = inningsMap[1];
     const second = inningsMap[2];
-    const firstTeamName = match.teams[first.battingSide].name;
-    const secondTeamName = match.teams[second.battingSide].name;
 
-    if (second.totalRuns > first.totalRuns) {
-      const playingCount = Math.max(
-        2,
-        match.teams[second.battingSide].players.filter((p) => p.isPlayingXI).length ||
-          match.config.playersPerTeam
-      );
-      const lastManEnabled =
-        match.config.batting.lastManBatting || match.config.groundRules.lastPlayerBatting;
-      const maxWickets = lastManEnabled ? playingCount : playingCount - 1;
-      const wicketsRemaining = Math.max(1, maxWickets - second.totalWickets);
-      winnerSide = second.battingSide;
-      resultSummary = `${secondTeamName} won by ${wicketsRemaining} wicket${wicketsRemaining === 1 ? '' : 's'}`;
-      status = 'completed';
-    } else if (second.isCompleted) {
-      if (first.totalRuns > second.totalRuns) {
-        const margin = first.totalRuns - second.totalRuns;
+    if (first.targetRuns !== null && !second) {
+      if (first.totalRuns >= first.targetRuns) {
         winnerSide = first.battingSide;
-        resultSummary = `${firstTeamName} won by ${margin} run${margin === 1 ? '' : 's'}`;
+        resultSummary = `${match.teams[first.battingSide].name} chased target ${first.targetRuns}!`;
         status = 'completed';
-      } else {
-        winnerSide = null;
-        resultSummary = 'Match Tied';
+      } else if (first.isCompleted) {
+        const margin = first.targetRuns - 1 - first.totalRuns;
+        winnerSide = first.bowlingSide;
+        resultSummary =
+          margin === 0
+            ? 'Match Tied'
+            : `${match.teams[first.bowlingSide].name} won by ${margin} run${margin === 1 ? '' : 's'}`;
         status = 'completed';
+      }
+    } else if (first.isCompleted && second) {
+      const firstTeamName = match.teams[first.battingSide].name;
+      const secondTeamName = match.teams[second.battingSide].name;
+      const effectiveTarget = second.targetRuns ?? first.totalRuns + 1;
+
+      if (second.totalRuns >= effectiveTarget) {
+        const playingCount = Math.max(
+          2,
+          match.teams[second.battingSide].players.filter((p) => p.isPlayingXI).length ||
+            match.config.playersPerTeam
+        );
+        const lastManEnabled =
+          match.config.batting.lastManBatting || match.config.groundRules.lastPlayerBatting;
+        const maxWickets = lastManEnabled ? playingCount : playingCount - 1;
+        const wicketsRemaining = Math.max(1, maxWickets - second.totalWickets);
+        winnerSide = second.battingSide;
+        resultSummary = `${secondTeamName} won by ${wicketsRemaining} wicket${wicketsRemaining === 1 ? '' : 's'}`;
+        status = 'completed';
+      } else if (second.isCompleted) {
+        if (second.totalRuns < effectiveTarget - 1) {
+          const margin = effectiveTarget - 1 - second.totalRuns;
+          winnerSide = first.battingSide;
+          resultSummary = `${firstTeamName} won by ${margin} run${margin === 1 ? '' : 's'}`;
+          status = 'completed';
+        } else if (!match.config.allowSuperOver) {
+          winnerSide = null;
+          resultSummary = 'Match Tied';
+          status = 'completed';
+        } else {
+          // Tie with Super Over enabled — compute Super Over innings (3/4, 5/6, ...)
+          winnerSide = null;
+          resultSummary = 'Match Tied — Super Over!';
+          status = 'innings_break';
+
+          for (let soFirst = 3; soFirst <= 9; soFirst += 2) {
+            const soSecond = soFirst + 1;
+            const dFirst = match.deliveries.filter(
+              (d) => d.inningsNumber === soFirst && !d.isVoided
+            );
+            const dSecond = match.deliveries.filter(
+              (d) => d.inningsNumber === soSecond && !d.isVoided
+            );
+
+            if (soFirst === 3 && dFirst.length === 0) {
+              break;
+            }
+            if (soFirst > 3 && dFirst.length === 0 && !inningsMap[soFirst - 1]?.isCompleted) {
+              break;
+            }
+
+            const sides1 = getInningsSides(
+              soFirst,
+              match.tossWinnerSide ?? 'A',
+              match.tossDecision ?? 'bat',
+              match.config
+            );
+            const so1State = computeInningsState(
+              soFirst,
+              sides1.battingSide,
+              sides1.bowlingSide,
+              match.deliveries,
+              match.config,
+              match.teams[sides1.battingSide].players,
+              match.teams[sides1.bowlingSide].players,
+              customTargets[soFirst] ?? null,
+              match.doubleTroubleNominations ?? []
+            );
+            inningsMap[soFirst] = so1State;
+            activeInningsNumber = soFirst;
+            status = so1State.isCompleted ? 'innings_break' : 'live';
+
+            if (!so1State.isCompleted && dSecond.length === 0) {
+              break;
+            }
+
+            if (dSecond.length > 0 || so1State.isCompleted) {
+              const sides2 = getInningsSides(
+                soSecond,
+                match.tossWinnerSide ?? 'A',
+                match.tossDecision ?? 'bat',
+                match.config
+              );
+              const soTarget = customTargets[soSecond] ?? so1State.totalRuns + 1;
+              const so2State = computeInningsState(
+                soSecond,
+                sides2.battingSide,
+                sides2.bowlingSide,
+                match.deliveries,
+                match.config,
+                match.teams[sides2.battingSide].players,
+                match.teams[sides2.bowlingSide].players,
+                soTarget,
+                match.doubleTroubleNominations ?? []
+              );
+              inningsMap[soSecond] = so2State;
+              if (dSecond.length > 0) {
+                activeInningsNumber = soSecond;
+                status = 'live';
+              }
+
+              if (so2State.totalRuns >= soTarget) {
+                winnerSide = so2State.battingSide;
+                resultSummary = `${match.teams[so2State.battingSide].name} won in Super Over!`;
+                status = 'completed';
+                break;
+              } else if (so2State.isCompleted) {
+                if (so2State.totalRuns < soTarget - 1) {
+                  winnerSide = so1State.battingSide;
+                  resultSummary = `${match.teams[so1State.battingSide].name} won in Super Over!`;
+                  status = 'completed';
+                  break;
+                } else {
+                  resultSummary = 'Super Over Tied — Another Super Over!';
+                  status = 'innings_break';
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

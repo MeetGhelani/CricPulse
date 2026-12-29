@@ -160,6 +160,7 @@ export interface MatchConfig {
   groundRules: GroundRulesConfig;
   doubleTrouble?: DoubleTroubleConfig;
   tvDisplayPrefs?: TvDisplayPrefs;
+  customTargets?: Record<number, number>;
 }
 
 export interface MatchPreset {
@@ -367,6 +368,7 @@ export interface InningsState {
   isFreeHit: boolean;
   isCompleted: boolean;
   isDeclared: boolean;
+  isSuperOver?: boolean;
   closureReason: string | null;
   needsNewBowler: boolean;
   needsNewBatter: boolean;
