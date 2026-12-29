@@ -420,6 +420,7 @@ export interface MatchRecord {
   deliveries: DeliveryEvent[];
   events: MatchEventLog[];
   doubleTroubleNominations?: DoubleTroubleNomination[];
+  snapshotState?: MatchState;
   createdAt: string;
   updatedAt: string;
 }
@@ -461,4 +462,5 @@ export interface TournamentStandingRow {
   lost: number;
   tied: number;
   points: number;
+  netRunRate: number;
 }

@@ -3,18 +3,42 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
-import type { MatchRecord } from '@/types/cricket';
+import type { MatchRecord, Tournament } from '@/types/cricket';
 import { Select } from '@/components/ui/Select';
+
+function formatTeamScores(m: MatchRecord): string {
+  const snap = m.snapshotState;
+  if (!snap) return m.resultSummary || m.status;
+  const inn1 = snap.innings[1];
+  const inn2 = snap.innings[2];
+  const parts: string[] = [];
+  if (inn1) {
+    const tName = m.teams[inn1.battingSide].shortName;
+    parts.push(`${tName} ${inn1.totalRuns}/${inn1.totalWickets} (${inn1.oversDisplay})`);
+  }
+  if (inn2 && (inn2.legalBalls > 0 || inn2.totalRuns > 0)) {
+    const tName = m.teams[inn2.battingSide].shortName;
+    parts.push(`${tName} ${inn2.totalRuns}/${inn2.totalWickets} (${inn2.oversDisplay})`);
+  }
+  return parts.length > 0 ? parts.join(' vs ') : m.resultSummary || m.status;
+}
 
 export default function HistoryPage() {
   const [matches, setMatches] = useState<MatchRecord[]>([]);
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [tournamentFilter, setTournamentFilter] = useState('all');
 
   useEffect(() => {
-    fetch('/api/matches')
-      .then((r) => r.json())
-      .then((d) => setMatches(d.matches ?? []))
+    Promise.all([
+      fetch('/api/matches').then((r) => r.json()),
+      fetch('/api/tournaments').then((r) => r.json()),
+    ])
+      .then(([mData, tData]) => {
+        setMatches(mData.matches ?? []);
+        setTournaments(tData.tournaments ?? []);
+      })
       .catch(() => {});
   }, []);
 
@@ -25,7 +49,13 @@ export default function HistoryPage() {
       m.teams.B.name.toLowerCase().includes(query.toLowerCase()) ||
       m.publicId.toLowerCase().includes(query.toLowerCase());
     const matchesStatus = statusFilter === 'all' || m.status === statusFilter;
-    return matchesQuery && matchesStatus;
+    const matchesTournament =
+      tournamentFilter === 'all'
+        ? true
+        : tournamentFilter === 'independent'
+          ? !m.tournamentId
+          : m.tournamentId === tournamentFilter;
+    return matchesQuery && matchesStatus && matchesTournament;
   });
 
   return (
@@ -48,6 +78,17 @@ export default function HistoryPage() {
             className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface)] text-sm"
           />
         </div>
+        <Select
+          ariaLabel="Filter by tournament"
+          value={tournamentFilter}
+          onChange={setTournamentFilter}
+          className="sm:w-52"
+          options={[
+            { value: 'all', label: 'All Matches' },
+            { value: 'independent', label: 'Single Matches Only' },
+            ...tournaments.map((t) => ({ value: t.id, label: t.name })),
+          ]}
+        />
         <Select
           ariaLabel="Filter by match status"
           value={statusFilter}
@@ -73,7 +114,10 @@ export default function HistoryPage() {
               </span>
             </div>
             <div className="font-bold text-[var(--cp-text)]">{m.name}</div>
-            <div className="text-xs text-[var(--cp-text-muted)]">{m.resultSummary || m.status}</div>
+            <div className="text-xs font-mono text-[var(--cp-text)]">{formatTeamScores(m)}</div>
+            {m.resultSummary && (
+              <div className="text-xs font-semibold text-[var(--cp-success)]">{m.resultSummary}</div>
+            )}
             <div className="flex gap-2 pt-2 border-t border-[var(--cp-border)] text-xs font-semibold">
               <Link
                 href={`/matches/${m.publicId}/scorecard`}
@@ -112,7 +156,14 @@ export default function HistoryPage() {
                 </td>
                 <td className="px-4 py-3 font-semibold">{m.name}</td>
                 <td className="px-4 py-3 text-xs">{m.config.formatLabel || 'Custom'}</td>
-                <td className="px-4 py-3 text-xs">{m.resultSummary || m.status}</td>
+                <td className="px-4 py-3 text-xs">
+                  <div className="font-mono text-[var(--cp-text)]">{formatTeamScores(m)}</div>
+                  {m.resultSummary && (
+                    <div className="text-[11px] font-semibold text-[var(--cp-success)]">
+                      {m.resultSummary}
+                    </div>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-right space-x-3 text-xs font-semibold">
                   <Link
                     href={`/matches/${m.publicId}/scorecard`}

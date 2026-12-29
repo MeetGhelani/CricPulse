@@ -31,7 +31,7 @@ async function MatchesContent() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {matches.map((m) => {
-          const state = recomputeMatchState(m);
+          const state = m.snapshotState ?? recomputeMatchState(m);
           return (
             <div key={m.id} className="cp-card p-5 flex flex-col justify-between gap-4">
               <div>

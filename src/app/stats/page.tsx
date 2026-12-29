@@ -14,7 +14,7 @@ async function StatsContent() {
   >();
 
   for (const m of matches) {
-    const state = recomputeMatchState(m);
+    const state = m.snapshotState ?? recomputeMatchState(m);
     for (const inn of Object.values(state.innings)) {
       for (const b of Object.values(inn.batters)) {
         const cur = batterTotals.get(b.name) ?? {

@@ -277,12 +277,14 @@ export async function listTeams(): Promise<Team[]> {
   if (sb) {
     const { data } = await sb
       .from('teams')
-      .select('*, team_players(player_id, players(*))')
+      .select('*, team_players(player_id, is_captain, is_wicketkeeper, players(*))')
       .order('created_at', { ascending: false });
     if (data) {
       return data.map((t) => {
         const joined = (t.team_players ?? []) as Array<{
           player_id: string;
+          is_captain?: boolean | null;
+          is_wicketkeeper?: boolean | null;
           players: {
             id: string;
             name: string;
@@ -292,7 +294,7 @@ export async function listTeams(): Promise<Team[]> {
             playing_role?: string | null;
           } | null;
         }>;
-        const players: Player[] = joined
+        const players = joined
           .filter((tp) => tp.players)
           .map((tp) => ({
             id: tp.players!.id,
@@ -301,6 +303,8 @@ export async function listTeams(): Promise<Team[]> {
             battingStyle: tp.players!.batting_style ?? undefined,
             bowlingStyle: tp.players!.bowling_style ?? undefined,
             playingRole: tp.players!.playing_role ?? undefined,
+            isCaptain: Boolean(tp.is_captain),
+            isWicketkeeper: Boolean(tp.is_wicketkeeper),
           }));
         return {
           id: t.id,
@@ -352,6 +356,34 @@ export async function removePlayerFromTeam(teamId: string, playerId: string): Pr
   const team = db.teams.find((t) => t.id === teamId);
   if (!team) return false;
   team.players = (team.players ?? []).filter((p) => p.id !== playerId);
+  writeLocalDB(db);
+  return true;
+}
+
+export async function updateTeamPlayerRoles(
+  teamId: string,
+  playerId: string,
+  roles: { isCaptain?: boolean; isWicketkeeper?: boolean }
+): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const patch: Record<string, boolean> = {};
+    if (roles.isCaptain !== undefined) patch.is_captain = roles.isCaptain;
+    if (roles.isWicketkeeper !== undefined) patch.is_wicketkeeper = roles.isWicketkeeper;
+    const { error } = await sb
+      .from('team_players')
+      .update(patch)
+      .eq('team_id', teamId)
+      .eq('player_id', playerId);
+    return !error;
+  }
+  const db = readLocalDB();
+  const team = db.teams.find((t) => t.id === teamId);
+  if (!team || !team.players) return false;
+  const p = team.players.find((x) => x.id === playerId);
+  if (!p) return false;
+  if (roles.isCaptain !== undefined) p.isCaptain = roles.isCaptain;
+  if (roles.isWicketkeeper !== undefined) p.isWicketkeeper = roles.isWicketkeeper;
   writeLocalDB(db);
   return true;
 }
@@ -620,8 +652,11 @@ export async function getTournamentDetail(id: string): Promise<{
     }
   }
 
-  // Compute standings strictly from completed matches belonging to this tournament
-  const table = new Map<string, TournamentStandingRow>();
+  // Compute standings & NRR strictly from completed matches belonging to this tournament
+  const table = new Map<
+    string,
+    TournamentStandingRow & { runsFor: number; oversFor: number; runsAgainst: number; oversAgainst: number }
+  >();
   for (const t of teams) {
     table.set(t.id, {
       teamId: t.id,
@@ -632,6 +667,11 @@ export async function getTournamentDetail(id: string): Promise<{
       lost: 0,
       tied: 0,
       points: 0,
+      netRunRate: 0,
+      runsFor: 0,
+      oversFor: 0,
+      runsAgainst: 0,
+      oversAgainst: 0,
     });
   }
 
@@ -643,13 +683,36 @@ export async function getTournamentDetail(id: string): Promise<{
     const sB = rowB ? table.get(rowB.id) : undefined;
     if (sA) sA.played += 1;
     if (sB) sB.played += 1;
-    if (m.winnerSide === 'A') {
+
+    const snap = m.snapshotState;
+    if (snap) {
+      const bpo = Math.max(1, m.config.ballsPerOver);
+      for (const inn of Object.values(snap.innings)) {
+        const oversUsed =
+          inn.closureReason === 'all_out' && m.config.oversPerInnings
+            ? m.config.oversPerInnings
+            : inn.legalBalls / bpo;
+        const batStat = inn.battingSide === 'A' ? sA : sB;
+        const bowlStat = inn.battingSide === 'A' ? sB : sA;
+        if (batStat) {
+          batStat.runsFor += inn.totalRuns;
+          batStat.oversFor += oversUsed;
+        }
+        if (bowlStat) {
+          bowlStat.runsAgainst += inn.totalRuns;
+          bowlStat.oversAgainst += oversUsed;
+        }
+      }
+    }
+
+    const winner = m.winnerSide ?? m.snapshotState?.winnerSide;
+    if (winner === 'A') {
       if (sA) {
         sA.won += 1;
         sA.points += tournament.pointsForWin;
       }
       if (sB) sB.lost += 1;
-    } else if (m.winnerSide === 'B') {
+    } else if (winner === 'B') {
       if (sB) {
         sB.won += 1;
         sB.points += tournament.pointsForWin;
@@ -667,9 +730,30 @@ export async function getTournamentDetail(id: string): Promise<{
     }
   }
 
-  const standings = Array.from(table.values()).sort(
-    (a, b) => b.points - a.points || b.won - a.won || a.teamName.localeCompare(b.teamName)
-  );
+  const standings: TournamentStandingRow[] = Array.from(table.values())
+    .map((r) => {
+      const forRate = r.oversFor > 0 ? r.runsFor / r.oversFor : 0;
+      const againstRate = r.oversAgainst > 0 ? r.runsAgainst / r.oversAgainst : 0;
+      const nrr = r.oversFor > 0 || r.oversAgainst > 0 ? Number((forRate - againstRate).toFixed(3)) : 0;
+      return {
+        teamId: r.teamId,
+        teamName: r.teamName,
+        shortName: r.shortName,
+        played: r.played,
+        won: r.won,
+        lost: r.lost,
+        tied: r.tied,
+        points: r.points,
+        netRunRate: nrr,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.points - a.points ||
+        b.netRunRate - a.netRunRate ||
+        b.won - a.won ||
+        a.teamName.localeCompare(b.teamName)
+    );
 
   return { tournament, teams, fixtures, matches, standings };
 }
@@ -791,7 +875,7 @@ export async function listMatches(): Promise<MatchRecord[]> {
   if (sb) {
     const { data, error } = await sb
       .from('matches')
-      .select('*, match_configurations(config), match_teams(*)')
+      .select('*, match_configurations(config), match_teams(*), match_snapshots(sequence_no, state)')
       .order('created_at', { ascending: false });
     if (!error && data) {
       return data.map((row) => {
@@ -804,6 +888,17 @@ export async function listMatches(): Promise<MatchRecord[]> {
         }>;
         const tA = teamsArr.find((t) => t.side === 'A');
         const tB = teamsArr.find((t) => t.side === 'B');
+        const snapshotsArr = (row.match_snapshots ?? []) as Array<{
+          sequence_no: number;
+          state: MatchRecord['snapshotState'];
+        }>;
+        const latestSnapshot = snapshotsArr.sort((a, b) => b.sequence_no - a.sequence_no)[0]?.state;
+        const cfgRaw = row.match_configurations as
+          | { config?: MatchConfig }
+          | Array<{ config?: MatchConfig }>
+          | null;
+        const resolvedConfig =
+          (Array.isArray(cfgRaw) ? cfgRaw[0]?.config : cfgRaw?.config) ?? DEFAULT_PRESETS[0].config;
         return {
           id: row.id,
           publicId: row.public_id,
@@ -812,10 +907,11 @@ export async function listMatches(): Promise<MatchRecord[]> {
           category: row.category,
           ballType: row.ball_type,
           venueName: row.venue_name ?? undefined,
+          tournamentId: row.tournament_id ?? undefined,
           status: row.status,
           currentInnings: row.current_innings,
           resultSummary: row.result_summary ?? undefined,
-          config: row.match_configurations?.config ?? DEFAULT_PRESETS[0].config,
+          config: resolvedConfig,
           teams: {
             A: {
               id: tA?.id ?? 'a',
@@ -837,6 +933,7 @@ export async function listMatches(): Promise<MatchRecord[]> {
           deliveries: [],
           events: [],
           doubleTroubleNominations: row.double_trouble_nominations ?? [],
+          snapshotState: latestSnapshot,
           createdAt: row.created_at,
           updatedAt: row.updated_at,
         } as MatchRecord;
@@ -1594,6 +1691,13 @@ export async function applyDeliveryAction(
         },
         { onConflict: 'match_id' }
       );
+
+    if (match.tournamentId) {
+      await sb
+        .from('tournament_fixtures')
+        .update({ status: match.status === 'completed' ? 'completed' : 'live' })
+        .eq('match_id', match.id);
+    }
   } else if (localDb && localIdx !== -1) {
     localDb.matches[localIdx] = match;
     writeLocalDB(localDb);

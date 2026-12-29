@@ -127,7 +127,7 @@ async function DashboardContent() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {recentMatches.map((m) => {
-              const state = recomputeMatchState(m);
+              const state = m.snapshotState ?? recomputeMatchState(m);
               const inn1 = state.innings[1];
               const inn2 = state.innings[2];
               return (

@@ -36,7 +36,7 @@ const NAV_ITEMS = [
   { href: '/presets', label: 'Presets', icon: Sliders, adminOnly: true },
   { href: '/teams', label: 'Teams', icon: Users, adminOnly: true },
   { href: '/players', label: 'Players', icon: UserCheck, adminOnly: true },
-  { href: '/tournaments', label: 'Tournaments', icon: Trophy, adminOnly: true },
+  { href: '/tournaments', label: 'Tournaments', icon: Trophy, adminOnly: false },
   { href: '/stats', label: 'Statistics', icon: BarChart3, adminOnly: false },
   { href: '/venues', label: 'Venues', icon: MapPin, adminOnly: true },
   { href: '/history', label: 'History', icon: History, adminOnly: false },

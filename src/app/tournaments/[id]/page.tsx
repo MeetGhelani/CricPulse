@@ -546,13 +546,14 @@ export default function TournamentDetailPage({
                   <th className="px-3 py-3 text-right">W</th>
                   <th className="px-3 py-3 text-right">L</th>
                   <th className="px-3 py-3 text-right">T</th>
+                  <th className="px-3 py-3 text-right">NRR</th>
                   <th className="px-4 py-3 text-right">Pts</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--cp-border)]">
                 {standings.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-6 text-center text-xs text-[var(--cp-text-muted)]">
+                    <td colSpan={7} className="px-4 py-6 text-center text-xs text-[var(--cp-text-muted)]">
                       No teams in standings yet.
                     </td>
                   </tr>
@@ -569,6 +570,9 @@ export default function TournamentDetailPage({
                       <td className="px-3 py-3 text-right font-mono tabular-nums">{row.won}</td>
                       <td className="px-3 py-3 text-right font-mono tabular-nums">{row.lost}</td>
                       <td className="px-3 py-3 text-right font-mono tabular-nums">{row.tied}</td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums text-xs">
+                        {row.netRunRate > 0 ? `+${row.netRunRate.toFixed(3)}` : row.netRunRate.toFixed(3)}
+                      </td>
                       <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[var(--cp-primary)]">
                         {row.points}
                       </td>

@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { addPlayerToTeam, deleteTeam, removePlayerFromTeam } from '@/lib/server/store';
+import {
+  addPlayerToTeam,
+  deleteTeam,
+  removePlayerFromTeam,
+  updateTeamPlayerRoles,
+} from '@/lib/server/store';
 import { requireAdmin } from '@/lib/auth/admin';
 
 export async function PATCH(
@@ -27,6 +32,15 @@ export async function PATCH(
   if (action === 'remove_player') {
     const ok = await removePlayerFromTeam(id, playerId);
     if (!ok) return NextResponse.json({ error: 'Failed to remove player from team' }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'update_roles') {
+    const ok = await updateTeamPlayerRoles(id, playerId, {
+      isCaptain: typeof body.isCaptain === 'boolean' ? body.isCaptain : undefined,
+      isWicketkeeper: typeof body.isWicketkeeper === 'boolean' ? body.isWicketkeeper : undefined,
+    });
+    if (!ok) return NextResponse.json({ error: 'Failed to update player roles' }, { status: 400 });
     return NextResponse.json({ ok: true });
   }
 

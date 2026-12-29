@@ -7,14 +7,10 @@ import type { MatchPreset, Tournament, Venue } from '@/types/cricket';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { DeleteConfirmDialog } from '@/components/ui/DeleteConfirmDialog';
-import { AdminGuard } from '@/components/AdminGuard';
+import { AdminOnly } from '@/components/AdminOnly';
 
 export default function TournamentsPage() {
-  return (
-    <AdminGuard title="Admin Sign In Required for Tournaments">
-      <TournamentsContent />
-    </AdminGuard>
-  );
+  return <TournamentsContent />;
 }
 
 function TournamentsContent() {
@@ -84,7 +80,8 @@ function TournamentsContent() {
         </p>
       </div>
 
-      <form onSubmit={handleCreate} className="cp-card p-4 flex flex-wrap gap-3 items-end">
+      <AdminOnly>
+        <form onSubmit={handleCreate} className="cp-card p-4 flex flex-wrap gap-3 items-end">
         <label className="flex-1 min-w-[200px] space-y-1 text-sm">
           <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
             Tournament Name
@@ -155,6 +152,7 @@ function TournamentsContent() {
           <Plus className="w-4 h-4" /> Create Tournament
         </Button>
       </form>
+      </AdminOnly>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {tournaments.map((t) => (
@@ -181,21 +179,23 @@ function TournamentsContent() {
                   <span>• Win {t.pointsForWin} pts</span>
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label={`Delete ${t.name}`}
-                onClick={() => setDeleteTarget(t)}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[var(--cp-text-muted)] hover:text-[var(--cp-danger)] hover:bg-[var(--cp-danger)]/10 transition-colors cursor-pointer shrink-0"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <AdminOnly>
+                <button
+                  type="button"
+                  aria-label={`Delete ${t.name}`}
+                  onClick={() => setDeleteTarget(t)}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[var(--cp-text-muted)] hover:text-[var(--cp-danger)] hover:bg-[var(--cp-danger)]/10 transition-colors cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </AdminOnly>
             </div>
             <div className="pt-2 border-t border-[var(--cp-border)] flex justify-end">
               <Link
                 href={`/tournaments/${t.id}`}
                 className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] text-xs font-semibold hover:bg-[var(--cp-primary-hover)] transition-colors"
               >
-                Manage Teams & Fixtures <ArrowRight className="w-3.5 h-3.5" />
+                View & Manage <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>

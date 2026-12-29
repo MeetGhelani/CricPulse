@@ -98,6 +98,34 @@ function TeamsContent() {
     }
   };
 
+  const handleToggleRole = async (
+    team: Team,
+    playerId: string,
+    roleKey: 'isCaptain' | 'isWicketkeeper',
+    nextVal: boolean
+  ) => {
+    setTeams((prev) =>
+      prev.map((t) => {
+        if (t.id !== team.id) return t;
+        return {
+          ...t,
+          players: (t.players ?? []).map((p) =>
+            p.id === playerId ? { ...p, [roleKey]: nextVal } : p
+          ),
+        };
+      })
+    );
+    await fetch(`/api/teams/${encodeURIComponent(team.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_roles',
+        playerId,
+        [roleKey]: nextVal,
+      }),
+    });
+  };
+
   const handleCreateAndAddPlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rosterTeamId || !newPlayerName.trim()) return;
@@ -289,21 +317,24 @@ function TeamsContent() {
                 </div>
               ) : (
                 filteredPlayers.map((p) => {
-                  const checked = rosterPlayerIds.has(p.id);
+                  const member = (rosterTeam.players ?? []).find((m) => m.id === p.id);
+                  const checked = Boolean(member);
                   const busy = Boolean(togglingIds[p.id]);
                   return (
-                    <button
+                    <div
                       key={p.id}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleTogglePlayer(rosterTeam, p, checked)}
-                      className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 transition-colors ${
                         checked
                           ? 'bg-[var(--cp-primary)]/10'
                           : 'hover:bg-[var(--cp-surface)]'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleTogglePlayer(rosterTeam, p, checked)}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                      >
                         <span
                           className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors ${
                             checked
@@ -322,13 +353,45 @@ function TeamsContent() {
                             {p.jerseyNumber != null ? ` • #${p.jerseyNumber}` : ''}
                           </div>
                         </div>
-                      </div>
-                      {checked && (
-                        <span className="text-[10px] font-bold uppercase text-[var(--cp-primary)] shrink-0">
-                          In Team
-                        </span>
+                      </button>
+                      {checked && member && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleToggleRole(rosterTeam, p.id, 'isCaptain', !member.isCaptain)
+                            }
+                            title="Captain"
+                            className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer border ${
+                              member.isCaptain
+                                ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] border-transparent'
+                                : 'bg-[var(--cp-surface)] text-[var(--cp-text-muted)] border-[var(--cp-border)]'
+                            }`}
+                          >
+                            C
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleToggleRole(
+                                rosterTeam,
+                                p.id,
+                                'isWicketkeeper',
+                                !member.isWicketkeeper
+                              )
+                            }
+                            title="Wicketkeeper"
+                            className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer border ${
+                              member.isWicketkeeper
+                                ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] border-transparent'
+                                : 'bg-[var(--cp-surface)] text-[var(--cp-text-muted)] border-[var(--cp-border)]'
+                            }`}
+                          >
+                            WK
+                          </button>
+                        </div>
                       )}
-                    </button>
+                    </div>
                   );
                 })
               )}
