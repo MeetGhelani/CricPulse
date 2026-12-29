@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createTeam, listTeams } from '@/lib/server/store';
+import { requireAdmin } from '@/lib/auth/admin';
 
 export async function GET() {
   const teams = await listTeams();
@@ -7,6 +8,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const admin = await requireAdmin();
+  if (!admin.authorized) {
+    return NextResponse.json({ error: admin.error }, { status: admin.status });
+  }
   try {
     const body = await req.json();
     if (!body.name) {

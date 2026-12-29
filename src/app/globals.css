@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --cp-primary: #2563EB;
-  --cp-primary-hover: #1D4ED8;
+  --cp-primary: #7C3AED;
+  --cp-primary-hover: #9333EA;
   --cp-primary-fg: #FFFFFF;
-  --cp-bg: #F5F7FB;
-  --cp-surface: #FFFFFF;
-  --cp-surface-2: #EFF3F8;
-  --cp-text: #172033;
-  --cp-text-muted: #64748B;
-  --cp-border: #E2E8F0;
-  --cp-success: #16A34A;
-  --cp-warning: #D97706;
-  --cp-danger: #DC2626;
+  --cp-accent-2: #FF6B00;
+  --cp-bg: #0B0B1F;
+  --cp-surface: #13132E;
+  --cp-surface-2: #1B1A3D;
+  --cp-text: #F3F2FA;
+  --cp-text-muted: #A6A0C8;
+  --cp-border: #282552;
+  --cp-success: #22C55E;
+  --cp-warning: #FF6B00;
+  --cp-danger: #F43F5E;
 }
 
 @theme inline {
@@ -22,12 +23,68 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html[data-mode="dark"] {
+  color-scheme: dark;
+}
+
+html[data-mode="light"] {
+  color-scheme: light;
+}
+
 html,
 body {
   background-color: var(--cp-bg);
   color: var(--cp-text);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
   overflow-x: hidden;
+}
+
+h1 {
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+h2,
+h3 {
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Theme-aware custom scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cp-border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--cp-surface-2);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--cp-border);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--cp-primary);
 }
 
 .tabular-nums {

@@ -1,9 +1,149 @@
 'use client';
 
-import React, { use } from 'react';
+import React, { use, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Minimize2, Radio } from 'lucide-react';
+import {
+  Check,
+  Minimize2,
+  Moon,
+  Palette,
+  Radio,
+  Sun,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
 import { useLiveMatch } from '@/lib/hooks/useLiveMatch';
+import { CricPulseLogo } from '@/components/CricPulseLogo';
+import { CelebrationOverlay } from '@/components/CelebrationOverlay';
+import { isSoundEnabled, playKeyTick, setSoundEnabled } from '@/lib/audio/sound-engine';
+import {
+  DEFAULT_TV_PREFS,
+  TV_PREFS_CHANNEL,
+  TV_PREFS_KEY,
+  loadTvPrefs,
+  type TvDisplayPrefs,
+} from '@/lib/tv-display-prefs';
+
+interface TvTheme {
+  id: string;
+  name: string;
+  mode: 'light' | 'dark';
+  bg: string;
+  surface: string;
+  border: string;
+  text: string;
+  muted: string;
+  accent: string;
+  accent2?: string;
+  accentFg: string;
+  success: string;
+  danger: string;
+}
+
+const TV_THEMES: TvTheme[] = [
+  {
+    id: 'daylight-crisp',
+    name: 'Daylight Crisp',
+    mode: 'light',
+    bg: '#FFFFFF',
+    surface: '#F1F5F9',
+    border: '#CBD5E1',
+    text: '#0F172A',
+    muted: '#475569',
+    accent: '#1D4ED8',
+    accentFg: '#FFFFFF',
+    success: '#15803D',
+    danger: '#DC2626',
+  },
+  {
+    id: 'sunlight-gold',
+    name: 'Sunlight Ivory',
+    mode: 'light',
+    bg: '#FFFDF7',
+    surface: '#F5EFE0',
+    border: '#DDD3BC',
+    text: '#111827',
+    muted: '#4B5563',
+    accent: '#B45309',
+    accentFg: '#FFFFFF',
+    success: '#15803D',
+    danger: '#B91C1C',
+  },
+  {
+    id: 'outdoor-emerald',
+    name: 'Outdoor Emerald',
+    mode: 'light',
+    bg: '#F4FBF7',
+    surface: '#E2F3EA',
+    border: '#BBE0CD',
+    text: '#06281E',
+    muted: '#2D5A4B',
+    accent: '#047857',
+    accentFg: '#FFFFFF',
+    success: '#15803D',
+    danger: '#DC2626',
+  },
+  {
+    id: 'cricpulse-neon',
+    name: 'CricPulse Neon',
+    mode: 'dark',
+    bg: '#0B0B1F',
+    surface: '#12122E',
+    border: '#2B2659',
+    text: '#FFFFFF',
+    muted: '#C7C1E6',
+    accent: '#6A00FF',
+    accent2: '#FF6B00',
+    accentFg: '#FFFFFF',
+    success: '#22C55E',
+    danger: '#F43F5E',
+  },
+  {
+    id: 'stadium-night',
+    name: 'Stadium Night',
+    mode: 'dark',
+    bg: '#090E1A',
+    surface: '#111B2E',
+    border: '#233454',
+    text: '#F8FAFC',
+    muted: '#CBD5E1',
+    accent: '#38BDF8',
+    accentFg: '#090E1A',
+    success: '#4ADE80',
+    danger: '#F87171',
+  },
+  {
+    id: 'floodlight-gold',
+    name: 'Floodlight Gold',
+    mode: 'dark',
+    bg: '#0D0D0F',
+    surface: '#18181C',
+    border: '#2E2E36',
+    text: '#FAF7F0',
+    muted: '#D4D0C5',
+    accent: '#F59E0B',
+    accentFg: '#0D0D0F',
+    success: '#4ADE80',
+    danger: '#F87171',
+  },
+  {
+    id: 'turf-led',
+    name: 'Turf LED',
+    mode: 'dark',
+    bg: '#071410',
+    surface: '#0F241D',
+    border: '#1F4538',
+    text: '#ECFDF5',
+    muted: '#A7F3D0',
+    accent: '#34D399',
+    accentFg: '#071410',
+    success: '#4ADE80',
+    danger: '#FB7185',
+  },
+];
+
+const TV_THEME_KEY = 'cricpulse_tv_theme_id';
 
 export default function FullscreenScoreboardPage({
   params,
@@ -11,130 +151,497 @@ export default function FullscreenScoreboardPage({
   params: Promise<{ matchId: string }>;
 }) {
   const { matchId } = use(params);
-  const { match, state, loading } = useLiveMatch(matchId);
+  const { match, state, loading, error } = useLiveMatch(matchId);
+  const [tvThemeId, setTvThemeId] = useState<string>('cricpulse-neon');
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [prefs, setPrefs] = useState<TvDisplayPrefs>(DEFAULT_TV_PREFS);
+  const [soundOn, setSoundOn] = useState(true);
 
-  if (loading || !match || !state) {
+  useEffect(() => {
+    setSoundOn(isSoundEnabled());
+    const saved = window.localStorage.getItem(TV_THEME_KEY);
+    if (saved && TV_THEMES.some((t) => t.id === saved)) {
+      setTvThemeId(saved);
+    }
+    setPrefs(loadTvPrefs());
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === TV_PREFS_KEY) setPrefs(loadTvPrefs());
+    };
+    window.addEventListener('storage', onStorage);
+
+    let ch: BroadcastChannel | null = null;
+    try {
+      ch = new BroadcastChannel(TV_PREFS_CHANNEL);
+      ch.onmessage = (ev) => {
+        if (ev.data) setPrefs({ ...DEFAULT_TV_PREFS, ...ev.data });
+      };
+    } catch {
+      // ignore if unsupported
+    }
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      ch?.close();
+    };
+  }, []);
+
+  const selectTheme = (id: string) => {
+    setTvThemeId(id);
+    window.localStorage.setItem(TV_THEME_KEY, id);
+    setThemeMenuOpen(false);
+  };
+
+  const t = TV_THEMES.find((x) => x.id === tvThemeId) ?? TV_THEMES[3];
+
+  if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--cp-bg)] text-[var(--cp-text)] flex items-center justify-center text-lg">
+      <div
+        className="min-h-screen flex items-center justify-center text-lg font-semibold"
+        style={{ backgroundColor: t.bg, color: t.text }}
+      >
         Loading TV Scoreboard...
       </div>
     );
   }
 
+  if (error || !match || !state) {
+    return (
+      <div
+        className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 text-center"
+        style={{ backgroundColor: t.bg, color: t.text }}
+      >
+        <div className="text-lg font-bold" style={{ color: t.danger }}>
+          {error ?? 'Match not found'}
+        </div>
+        <Link href="/matches" className="text-sm underline" style={{ color: t.accent }}>
+          Back to Matches
+        </Link>
+      </div>
+    );
+  }
+
   const inn = state.innings[state.currentInningsNumber];
+  const prevInn = state.currentInningsNumber > 1 ? state.innings[state.currentInningsNumber - 1] : null;
   const battingTeam = inn ? match.teams[inn.battingSide] : match.teams.A;
   const bowlingTeam = inn ? match.teams[inn.bowlingSide] : match.teams.B;
   const striker = inn?.strikerId ? inn.batters[inn.strikerId] : null;
   const nonStriker = inn?.nonStrikerId ? inn.batters[inn.nonStrikerId] : null;
   const bowler = inn?.currentBowlerId ? inn.bowlers[inn.currentBowlerId] : null;
+  const activePartnership = inn?.partnerships.at(-1) ?? null;
+  const lastWicket = inn?.fallOfWickets.at(-1) ?? null;
+  const lastWicketBatter = lastWicket ? inn?.batters[lastWicket.dismissedPlayerId] : null;
+  const projectedScore =
+    inn &&
+    inn.inningsNumber === 1 &&
+    !inn.isCompleted &&
+    match.config.oversPerInnings !== null &&
+    inn.legalBalls > 0
+      ? Math.round(inn.currentRunRate * match.config.oversPerInnings)
+      : null;
+  const activeDt =
+    inn?.doubleTrouble?.find((d) => d.status === 'in_progress') ??
+    inn?.doubleTrouble?.at(-1) ??
+    null;
+  const tossWinnerTeam = match.teams[match.tossWinnerSide ?? 'A'];
+  const controlsPinned = themeMenuOpen;
+
+  const lightThemes = TV_THEMES.filter((x) => x.mode === 'light');
+  const darkThemes = TV_THEMES.filter((x) => x.mode === 'dark');
 
   return (
-    <div className="min-h-screen bg-[var(--cp-bg)] text-[var(--cp-text)] p-5 sm:p-10 flex flex-col justify-between">
-      <div className="flex items-center justify-between border-b border-[var(--cp-border)] pb-4">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="px-3 py-1 rounded bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] font-black text-xs sm:text-sm uppercase">
+    <div
+      className="min-h-screen p-5 sm:p-10 flex flex-col justify-between transition-colors duration-200"
+      style={{ backgroundColor: t.bg, color: t.text }}
+    >
+      <CelebrationOverlay deliveries={match.deliveries} />
+      {/* Top Bar */}
+      <div
+        className="flex items-center justify-between border-b pb-4 gap-3"
+        style={{ borderColor: t.border }}
+      >
+        <div className="flex items-center gap-3 flex-wrap min-w-0">
+          <CricPulseLogo showWordmark={false} size="sm" />
+          <span
+            className="px-3 py-1 rounded font-black text-xs sm:text-sm uppercase shrink-0"
+            style={{ backgroundColor: t.accent, color: t.accentFg }}
+          >
             {match.config.formatLabel || 'LIVE CRICKET'}
           </span>
-          <span className="text-lg sm:text-2xl font-bold tracking-tight">{match.name}</span>
+          <div className="min-w-0">
+            <div className="text-lg sm:text-2xl font-bold tracking-tight truncate">
+              {match.name}
+            </div>
+            {prefs.showVenueToss && (
+              <div className="text-xs sm:text-sm font-medium truncate" style={{ color: t.muted }}>
+                {match.venueName ? `${match.venueName} • ` : ''}
+                {tossWinnerTeam.shortName} chose to {match.tossDecision ?? 'bat'}
+              </div>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-[var(--cp-success)] font-bold text-xs sm:text-sm uppercase">
+
+        <div className="group relative flex items-center gap-2.5 shrink-0 py-1 -my-1 pl-4">
+          <span
+            className={`inline-flex items-center gap-1.5 font-bold text-xs sm:text-sm uppercase transition-opacity duration-200 ${
+              controlsPinned ? 'sm:opacity-0' : 'sm:group-hover:opacity-0'
+            }`}
+            style={{ color: t.success }}
+          >
             <Radio className="w-4 h-4" /> {state.status}
           </span>
+
+          <div
+            className={`flex items-center gap-2 whitespace-nowrap sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 transition-opacity duration-200 ${
+              controlsPinned
+                ? 'opacity-100 pointer-events-auto'
+                : 'opacity-100 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:focus-within:opacity-100 sm:focus-within:pointer-events-auto'
+            }`}
+            style={{ backgroundColor: t.bg }}
+          >
+            {/* TV Theme Switcher */}
+            <div className="relative">
+            <button
+              type="button"
+              onClick={() => setThemeMenuOpen((v) => !v)}
+              className="min-h-[42px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              style={{
+                backgroundColor: t.surface,
+                borderColor: t.border,
+                color: t.text,
+              }}
+            >
+              {t.mode === 'light' ? (
+                <Sun className="w-4 h-4" style={{ color: t.accent }} />
+              ) : (
+                <Moon className="w-4 h-4" style={{ color: t.accent }} />
+              )}
+              <span className="hidden sm:inline">{t.name}</span>
+              <Palette className="w-3.5 h-3.5 opacity-70" />
+            </button>
+
+            {themeMenuOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setThemeMenuOpen(false)} />
+                <div
+                  className="absolute right-0 top-full mt-2 w-64 rounded-xl border shadow-2xl p-3 z-50 space-y-3"
+                  style={{
+                    backgroundColor: t.surface,
+                    borderColor: t.border,
+                    color: t.text,
+                  }}
+                >
+                  <div>
+                    <div
+                      className="text-[10px] font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1"
+                      style={{ color: t.muted }}
+                    >
+                      <Sun className="w-3 h-3" /> Day / Light Themes
+                    </div>
+                    <div className="space-y-1">
+                      {lightThemes.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => selectTheme(opt.id)}
+                          className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold cursor-pointer"
+                          style={
+                            opt.id === t.id
+                              ? { backgroundColor: t.accent, color: t.accentFg }
+                              : undefined
+                          }
+                        >
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-black/20"
+                              style={{ backgroundColor: opt.bg }}
+                            />
+                            {opt.name}
+                          </span>
+                          {opt.id === t.id && <Check className="w-3.5 h-3.5" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="border-t pt-2" style={{ borderColor: t.border }}>
+                    <div
+                      className="text-[10px] font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1"
+                      style={{ color: t.muted }}
+                    >
+                      <Moon className="w-3 h-3" /> Night / Dark Themes
+                    </div>
+                    <div className="space-y-1">
+                      {darkThemes.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => selectTheme(opt.id)}
+                          className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold cursor-pointer"
+                          style={
+                            opt.id === t.id
+                              ? { backgroundColor: t.accent, color: t.accentFg }
+                              : undefined
+                          }
+                        >
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white/25"
+                              style={{ backgroundColor: opt.bg }}
+                            />
+                            {opt.name}
+                          </span>
+                          {opt.id === t.id && <Check className="w-3.5 h-3.5" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              setSoundEnabled(next);
+              if (next) playKeyTick();
+            }}
+            aria-label={soundOn ? 'Mute celebration sound' : 'Enable celebration sound'}
+            title={soundOn ? 'Sound On' : 'Sound Muted'}
+            className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-lg border cursor-pointer"
+            style={{ backgroundColor: t.surface, borderColor: t.border, color: t.text }}
+          >
+            {soundOn ? (
+              <Volume2 className="w-4 h-4" style={{ color: t.accent }} />
+            ) : (
+              <VolumeX className="w-4 h-4" style={{ color: t.muted }} />
+            )}
+          </button>
+
           <Link
             href={`/matches/${match.publicId}`}
-            aria-label="Exit Fullscreen"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg bg-[var(--cp-surface)] border border-[var(--cp-border)]"
+            aria-label="Back to match page"
+            title="Back to match page"
+            className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-lg border"
+            style={{ backgroundColor: t.surface, borderColor: t.border, color: t.text }}
           >
             <Minimize2 className="w-5 h-5" />
           </Link>
+          </div>
         </div>
       </div>
 
+      {/* Main Score & Crease */}
       <div className="my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <div className="lg:col-span-7 space-y-3">
-          <div className="text-xl sm:text-3xl font-bold text-[var(--cp-primary)] uppercase tracking-wide">
+        <div className="lg:col-span-6 space-y-4">
+          <div
+            className="text-2xl sm:text-3xl font-extrabold uppercase tracking-wide"
+            style={{ color: t.accent2 ?? t.accent }}
+          >
             {battingTeam.name} ({battingTeam.shortName})
           </div>
-          <div className="text-6xl sm:text-8xl lg:text-9xl font-black tabular-nums tracking-tighter leading-none">
+          <div className="text-7xl sm:text-8xl lg:text-9xl font-black tabular-nums tracking-tighter leading-none">
             {inn ? `${inn.totalRuns}/${inn.totalWickets}` : '0/0'}
           </div>
-          <div className="text-xl sm:text-3xl font-mono text-[var(--cp-text-muted)] tabular-nums">
+          <div
+            className="text-2xl sm:text-3xl font-mono font-bold tabular-nums"
+            style={{ color: t.muted }}
+          >
             Overs: {inn?.oversDisplay ?? '0.0'} / {match.config.oversPerInnings ?? '∞'} • CRR:{' '}
             {inn?.currentRunRate.toFixed(2) ?? '0.00'}
+            {inn?.requiredRunRate !== null && inn?.requiredRunRate !== undefined
+              ? ` • RRR: ${inn.requiredRunRate.toFixed(2)}`
+              : ''}
           </div>
-          {inn?.targetRuns !== null && inn?.targetRuns !== undefined && (
-            <div className="text-xl sm:text-2xl font-bold text-[var(--cp-success)] tabular-nums">
-              Target {inn.targetRuns} • Need {inn.requiredRuns} off {inn.ballsRemaining ?? '∞'} balls
+          {(prefs.showPartnershipExtras || (prefs.showProjectedScore && projectedScore !== null)) && (
+            <div
+              className="flex flex-wrap items-center gap-x-5 gap-y-1 text-base sm:text-xl font-semibold tabular-nums"
+              style={{ color: t.muted }}
+            >
+              {prefs.showPartnershipExtras && activePartnership && (
+                <span>
+                  Partnership:{' '}
+                  <strong style={{ color: t.text }}>
+                    {activePartnership.runs} ({activePartnership.balls}b)
+                  </strong>
+                </span>
+              )}
+              {prefs.showPartnershipExtras && (
+                <span>
+                  Extras: <strong style={{ color: t.text }}>{inn?.extras.total ?? 0}</strong>
+                </span>
+              )}
+              {prefs.showProjectedScore && projectedScore !== null && (
+                <span>
+                  Projected: <strong style={{ color: t.accent }}>{projectedScore}</strong>
+                </span>
+              )}
+            </div>
+          )}
+          {prefs.showLastWicket && lastWicket && (
+            <div className="text-sm sm:text-base font-semibold" style={{ color: t.muted }}>
+              Last Wicket:{' '}
+              <strong style={{ color: t.danger }}>
+                {lastWicket.dismissedPlayerName}{' '}
+                {lastWicketBatter ? `${lastWicketBatter.runs} (${lastWicketBatter.balls})` : ''}
+              </strong>{' '}
+              • {lastWicket.oversDisplay} ov
+            </div>
+          )}
+          {prefs.showDoubleTrouble && activeDt && (
+            <div
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-sm sm:text-base font-bold"
+              style={{
+                backgroundColor: t.surface,
+                borderColor: t.accent,
+                color: t.text,
+              }}
+            >
+              <Zap className="w-4 h-4 shrink-0" style={{ color: t.accent }} />
+              <span>
+                Double Trouble Over {activeDt.overNumber}: Raw {activeDt.rawRuns} / Target{' '}
+                {activeDt.targetRuns} • Wkts {activeDt.qualifyingWickets} (-
+                {activeDt.wicketPenalty})
+              </span>
+            </div>
+          )}
+          {prevInn && (
+            <div className="text-base sm:text-lg font-semibold" style={{ color: t.muted }}>
+              1st Innings: {match.teams[prevInn.battingSide].name} {prevInn.totalRuns}/
+              {prevInn.totalWickets} ({prevInn.oversDisplay} ov)
+            </div>
+          )}
+          {inn?.targetRuns !== null && inn?.targetRuns !== undefined && !state.resultSummary && (
+            <div
+              className="inline-block px-4 py-2.5 rounded-xl border text-xl sm:text-2xl font-extrabold tabular-nums"
+              style={{
+                backgroundColor: t.surface,
+                borderColor: t.accent,
+                color: t.text,
+              }}
+            >
+              Need <span style={{ color: t.accent }}>{inn.requiredRuns}</span> run
+              {inn.requiredRuns === 1 ? '' : 's'} from{' '}
+              <span style={{ color: t.accent }}>{inn.ballsRemaining ?? '∞'}</span> ball
+              {inn.ballsRemaining === 1 ? '' : 's'} • Target {inn.targetRuns}
             </div>
           )}
           {state.resultSummary && (
-            <div className="text-2xl sm:text-3xl font-black text-[var(--cp-success)]">
+            <div className="text-2xl sm:text-4xl font-black" style={{ color: t.success }}>
               {state.resultSummary}
             </div>
           )}
         </div>
 
-        <div className="lg:col-span-5 space-y-4 cp-card p-6">
-          <div className="space-y-3">
-            <div className="text-xs uppercase tracking-widest text-[var(--cp-text-muted)]">
+        <div
+          className="lg:col-span-6 space-y-6 rounded-2xl border p-7 sm:p-9"
+          style={{ backgroundColor: t.surface, borderColor: t.border }}
+        >
+          <div className="space-y-4">
+            <div
+              className="text-xs sm:text-sm font-bold uppercase tracking-widest"
+              style={{ color: t.muted }}
+            >
               On Crease
             </div>
             {[striker, nonStriker].map((b, i) =>
               b ? (
-                <div key={b.playerId} className="flex items-center justify-between text-lg sm:text-xl">
-                  <span className="font-bold">
-                    {b.name} {i === 0 ? '*' : ''}
-                  </span>
-                  <span className="font-mono font-bold tabular-nums text-[var(--cp-primary)]">
-                    {b.runs}{' '}
-                    <span className="text-sm text-[var(--cp-text-muted)]">({b.balls})</span>
-                  </span>
+                <div key={b.playerId} className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-4 text-2xl sm:text-3xl">
+                    <span className="font-bold truncate">
+                      {b.name} {i === 0 ? '*' : ''}
+                    </span>
+                    <span
+                      className="font-mono font-black tabular-nums shrink-0"
+                      style={{ color: t.accent }}
+                    >
+                      {b.runs}{' '}
+                      <span className="text-lg sm:text-xl font-semibold" style={{ color: t.muted }}>
+                        ({b.balls})
+                      </span>
+                    </span>
+                  </div>
+                  {prefs.showBatterSecondaryStats && (
+                    <div
+                      className="text-xs sm:text-sm font-mono tabular-nums text-right"
+                      style={{ color: t.muted }}
+                    >
+                      {b.fours}×4 • {b.sixes}×6 • SR {b.strikeRate.toFixed(1)}
+                    </div>
+                  )}
                 </div>
               ) : null
             )}
           </div>
 
-          <div className="pt-4 border-t border-[var(--cp-border)] space-y-2">
-            <div className="text-xs uppercase tracking-widest text-[var(--cp-text-muted)]">
+          <div className="pt-5 border-t space-y-3" style={{ borderColor: t.border }}>
+            <div
+              className="text-xs sm:text-sm font-bold uppercase tracking-widest"
+              style={{ color: t.muted }}
+            >
               Bowling ({bowlingTeam.shortName})
             </div>
             {bowler ? (
-              <div className="flex items-center justify-between text-lg sm:text-xl">
-                <span className="font-bold">{bowler.name}</span>
-                <span className="font-mono tabular-nums">
-                  {bowler.wickets}-{bowler.runsConceded}{' '}
-                  <span className="text-sm text-[var(--cp-text-muted)]">
-                    ({bowler.oversDisplay})
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between gap-4 text-2xl sm:text-3xl">
+                  <span className="font-bold truncate">{bowler.name}</span>
+                  <span className="font-mono font-black tabular-nums shrink-0">
+                    {bowler.wickets}-{bowler.runsConceded}{' '}
+                    <span className="text-lg sm:text-xl font-semibold" style={{ color: t.muted }}>
+                      ({bowler.oversDisplay})
+                    </span>
                   </span>
-                </span>
+                </div>
+                {prefs.showBowlerEconomy && (
+                  <div
+                    className="text-xs sm:text-sm font-mono tabular-nums text-right"
+                    style={{ color: t.muted }}
+                  >
+                    Econ {bowler.economy.toFixed(2)} • Maidens {bowler.maidens}
+                  </div>
+                )}
               </div>
             ) : (
-              <div className="text-[var(--cp-text-muted)] text-sm">—</div>
+              <div className="text-lg" style={{ color: t.muted }}>
+                —
+              </div>
             )}
           </div>
         </div>
       </div>
 
-      <div className="border-t border-[var(--cp-border)] pt-5 flex items-center gap-3 overflow-x-auto">
-        <span className="text-xs sm:text-sm uppercase tracking-widest text-[var(--cp-text-muted)] mr-2 shrink-0">
-          Recent
-        </span>
-        {(inn?.recentBalls ?? []).slice(-12).map((b) => (
+      {/* Bottom Recent Balls */}
+      {prefs.showRecentBalls && (
+        <div
+          className="border-t pt-5 flex items-center gap-3 overflow-x-auto"
+          style={{ borderColor: t.border }}
+        >
           <span
-            key={b.deliveryId}
-            className={`min-w-11 h-11 px-3 rounded-lg flex items-center justify-center font-mono text-base font-black shrink-0 ${
-              b.isWicket
-                ? 'bg-[var(--cp-danger)] text-white'
-                : b.isBoundary
-                  ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]'
-                  : 'bg-[var(--cp-surface)] text-[var(--cp-text)] border border-[var(--cp-border)]'
-            }`}
+            className="text-xs sm:text-sm font-bold uppercase tracking-widest mr-2 shrink-0"
+            style={{ color: t.muted }}
           >
-            {b.label}
+            Recent
           </span>
-        ))}
-      </div>
+          {(inn?.recentBalls ?? []).slice(-12).map((b) => (
+            <span
+              key={b.deliveryId}
+              className="min-w-11 h-11 px-3 rounded-lg flex items-center justify-center font-mono text-base font-black shrink-0 border"
+              style={
+                b.isWicket
+                  ? { backgroundColor: t.danger, color: '#FFFFFF', borderColor: 'transparent' }
+                  : b.isBoundary
+                    ? { backgroundColor: t.accent, color: t.accentFg, borderColor: 'transparent' }
+                    : { backgroundColor: t.surface, color: t.text, borderColor: t.border }
+              }
+            >
+              {b.label}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

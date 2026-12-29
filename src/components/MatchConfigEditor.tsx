@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Zap } from 'lucide-react';
 import type { DismissalType, DoubleTroubleConfig, MatchConfig } from '@/types/cricket';
 import { ALL_DISMISSALS, createDefaultDoubleTroubleConfig } from '@/lib/presets/default-presets';
+import { Select } from '@/components/ui/Select';
 
 interface Props {
   config: MatchConfig;
@@ -47,21 +48,24 @@ export function MatchConfigEditor({ config, onChange }: Props) {
               className={inputCls}
             />
           </label>
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">Ball Type</span>
-            <select
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
+              Ball Type
+            </span>
+            <Select
+              ariaLabel="Ball type"
               value={config.ballType}
-              onChange={(e) => update({ ballType: e.target.value as MatchConfig['ballType'] })}
-              className={inputCls}
-            >
-              <option value="leather">Leather</option>
-              <option value="tennis">Tennis Ball</option>
-              <option value="soft_tennis">Soft Tennis</option>
-              <option value="tape_ball">Tape Ball</option>
-              <option value="rubber">Rubber</option>
-              <option value="custom">Custom</option>
-            </select>
-          </label>
+              onChange={(v) => update({ ballType: v as MatchConfig['ballType'] })}
+              options={[
+                { value: 'leather', label: 'Leather' },
+                { value: 'tennis', label: 'Tennis Ball' },
+                { value: 'soft_tennis', label: 'Soft Tennis' },
+                { value: 'tape_ball', label: 'Tape Ball' },
+                { value: 'rubber', label: 'Rubber' },
+                { value: 'custom', label: 'Custom' },
+              ]}
+            />
+          </div>
           <label className="space-y-1">
             <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
               Players Per Team
@@ -75,19 +79,20 @@ export function MatchConfigEditor({ config, onChange }: Props) {
               className={`${inputCls} tabular-nums`}
             />
           </label>
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
               Innings Per Team
             </span>
-            <select
-              value={config.inningsPerTeam}
-              onChange={(e) => update({ inningsPerTeam: Number(e.target.value) })}
-              className={inputCls}
-            >
-              <option value={1}>1 Innings</option>
-              <option value={2}>2 Innings (Multi-day / Test)</option>
-            </select>
-          </label>
+            <Select
+              ariaLabel="Innings per team"
+              value={String(config.inningsPerTeam)}
+              onChange={(v) => update({ inningsPerTeam: Number(v) })}
+              options={[
+                { value: '1', label: '1 Innings' },
+                { value: '2', label: '2 Innings (Multi-day / Test)' },
+              ]}
+            />
+          </div>
           <label className="space-y-1">
             <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
               Overs Per Innings (blank = unlimited)
@@ -374,28 +379,29 @@ export function MatchConfigEditor({ config, onChange }: Props) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
               Roof Contact Rule
             </span>
-            <select
+            <Select
+              ariaLabel="Roof contact rule"
               value={config.groundRules.roofContactRule}
-              onChange={(e) =>
+              onChange={(v) =>
                 update({
                   groundRules: {
                     ...config.groundRules,
-                    roofContactRule: e.target.value as MatchConfig['groundRules']['roofContactRule'],
+                    roofContactRule: v as MatchConfig['groundRules']['roofContactRule'],
                   },
                 })
               }
-              className={inputCls}
-            >
-              <option value="none">None / Normal Play</option>
-              <option value="dead_ball">Dead Ball</option>
-              <option value="runs">Award Runs</option>
-              <option value="out">Out</option>
-            </select>
-          </label>
+              options={[
+                { value: 'none', label: 'None / Normal Play' },
+                { value: 'dead_ball', label: 'Dead Ball' },
+                { value: 'runs', label: 'Award Runs' },
+                { value: 'out', label: 'Out' },
+              ]}
+            />
+          </div>
           <label className="space-y-1">
             <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
               Custom Ground Rule Notes
@@ -634,46 +640,48 @@ export function MatchConfigEditor({ config, onChange }: Props) {
                       className={`${inputCls} tabular-nums`}
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+                  <div className="space-y-1">
+                    <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
                       Rounding Policy
                     </span>
-                    <select
+                    <Select
+                      ariaLabel="Rounding policy"
                       value={dt.roundingPolicy}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         updateDT({
-                          roundingPolicy: e.target.value as DoubleTroubleConfig['roundingPolicy'],
+                          roundingPolicy: v as DoubleTroubleConfig['roundingPolicy'],
                         })
                       }
-                      className={inputCls}
-                    >
-                      <option value="nearest">Nearest Integer</option>
-                      <option value="floor">Round Down</option>
-                      <option value="ceil">Round Up</option>
-                      <option value="exact">Preserve Fractional</option>
-                    </select>
-                  </label>
+                      options={[
+                        { value: 'nearest', label: 'Nearest Integer' },
+                        { value: 'floor', label: 'Round Down' },
+                        { value: 'ceil', label: 'Round Up' },
+                        { value: 'exact', label: 'Preserve Fractional' },
+                      ]}
+                    />
+                  </div>
                 </div>
 
                 {dt.mode === 'custom' && (
-                  <label className="block max-w-xs space-y-1">
-                    <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+                  <div className="max-w-xs space-y-1">
+                    <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
                       Bowler Selection Authority
                     </span>
-                    <select
+                    <Select
+                      ariaLabel="Bowler selection authority"
                       value={dt.bowlerSelectionAuthority}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         updateDT({
-                          bowlerSelectionAuthority: e.target
-                            .value as DoubleTroubleConfig['bowlerSelectionAuthority'],
+                          bowlerSelectionAuthority:
+                            v as DoubleTroubleConfig['bowlerSelectionAuthority'],
                         })
                       }
-                      className={inputCls}
-                    >
-                      <option value="fielding_captain">Fielding Captain</option>
-                      <option value="batting_team">Batting Team</option>
-                    </select>
-                  </label>
+                      options={[
+                        { value: 'fielding_captain', label: 'Fielding Captain' },
+                        { value: 'batting_team', label: 'Batting Team' },
+                      ]}
+                    />
+                  </div>
                 )}
 
                 <div className="space-y-2">

@@ -6,8 +6,17 @@ import { getPendingEvents, type PendingSyncEvent } from '@/lib/offline/idb';
 import { flushPendingEvents } from '@/lib/offline/sync-manager';
 import { useTheme } from '@/components/ThemeProvider';
 import { Button } from '@/components/ui/Button';
+import { AdminGuard } from '@/components/AdminGuard';
 
 export default function SettingsPage() {
+  return (
+    <AdminGuard title="Admin Sign In Required for Settings">
+      <SettingsContent />
+    </AdminGuard>
+  );
+}
+
+function SettingsContent() {
   const { preference, setPreference, themes } = useTheme();
   const [pending, setPending] = useState<PendingSyncEvent[]>([]);
   const [syncing, setSyncing] = useState(false);

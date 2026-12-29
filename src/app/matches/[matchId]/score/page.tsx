@@ -9,6 +9,9 @@ import {
   KeyRound,
   RotateCcw,
   ShieldAlert,
+  SlidersHorizontal,
+  Volume2,
+  VolumeX,
   Zap,
 } from 'lucide-react';
 import type {
@@ -37,12 +40,25 @@ import { SyncStatusBadge } from '@/components/ui/SyncStatusBadge';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { useAdminAuth } from '@/components/AdminAuthProvider';
+import {
+  DEFAULT_TV_PREFS,
+  TV_PREF_LABELS,
+  loadTvPrefs,
+  saveTvPrefs,
+  type TvDisplayPrefs,
+} from '@/lib/tv-display-prefs';
+import { CelebrationOverlay } from '@/components/CelebrationOverlay';
+import { isSoundEnabled, playKeyTick, setSoundEnabled } from '@/lib/audio/sound-engine';
+import { triggerHaptic } from '@/lib/audio/haptics';
 
 function ScorerContent({ matchId }: { matchId: string }) {
   const searchParams = useSearchParams();
   const tokenParam = searchParams.get('token');
 
   const { match, state, loading, error, setMatch, setState, refresh } = useLiveMatch(matchId);
+  const { isAdmin } = useAdminAuth();
 
   const [tokenInput, setTokenInput] = useState<string>('');
   const [authorized, setAuthorized] = useState<boolean>(false);
@@ -62,6 +78,10 @@ function ScorerContent({ matchId }: { matchId: string }) {
   // Dialogs
   const [showWicketModal, setShowWicketModal] = useState(false);
   const [showUndoConfirm, setShowUndoConfirm] = useState(false);
+  const [showBowlerModal, setShowBowlerModal] = useState(false);
+  const [showTvDisplayModal, setShowTvDisplayModal] = useState(false);
+  const [tvPrefs, setTvPrefs] = useState<TvDisplayPrefs>(DEFAULT_TV_PREFS);
+  const [soundOn, setSoundOn] = useState(true);
   const [dismissalType, setDismissalType] = useState<DismissalType>('bowled');
   const [dismissedPlayerId, setDismissedPlayerId] = useState<string>('');
   const [fielderId, setFielderId] = useState<string>('');
@@ -81,6 +101,10 @@ function ScorerContent({ matchId }: { matchId: string }) {
 
   useEffect(() => {
     const initAuth = async () => {
+      if (isAdmin) {
+        setAuthorized(true);
+        return;
+      }
       if (tokenParam) {
         await saveScoringTokenLocal(matchId, tokenParam, deviceId).catch(() => {});
         setAuthorized(true);
@@ -92,9 +116,11 @@ function ScorerContent({ matchId }: { matchId: string }) {
       }
     };
     initAuth();
-  }, [matchId, tokenParam, deviceId]);
+  }, [matchId, tokenParam, deviceId, isAdmin]);
 
   useEffect(() => {
+    setTvPrefs(loadTvPrefs());
+    setSoundOn(isSoundEnabled());
     setOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
     const onOn = () => {
       setOnline(true);
@@ -170,7 +196,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
       }
 
       const nextSeq = state.lastSequenceNo + 1;
-      const id = `del-${crypto.randomUUID()}`;
+      const id = crypto.randomUUID();
       const idempotencyKey = `${deviceId}-${nextSeq}-${crypto.randomUUID().slice(0, 8)}`;
 
       const delivery: DeliveryEvent = {
@@ -201,6 +227,14 @@ function ScorerContent({ matchId }: { matchId: string }) {
 
       setMatch(updatedMatch);
       setState(nextState);
+      playKeyTick();
+      if (partial.wicket && !partial.wicket.isRetiredHurt) {
+        triggerHaptic('wicket');
+      } else if (partial.isBoundaryFour || partial.isBoundarySix) {
+        triggerHaptic('boundary');
+      } else {
+        triggerHaptic('tap');
+      }
       if (label) {
         setFeedback(label);
         setTimeout(() => setFeedback(''), 1400);
@@ -209,6 +243,9 @@ function ScorerContent({ matchId }: { matchId: string }) {
       const nextInn = nextState.innings[activeInnings];
       if (nextInn?.strikerId) setStrikerId(nextInn.strikerId);
       if (nextInn?.nonStrikerId) setNonStrikerId(nextInn.nonStrikerId);
+      if (nextInn?.needsNewBowler && !nextInn.isCompleted) {
+        setShowBowlerModal(true);
+      }
 
       await saveMatchLocal(updatedMatch);
       await enqueuePendingEvent({
@@ -256,6 +293,8 @@ function ScorerContent({ matchId }: { matchId: string }) {
     setMatch(updatedMatch);
     setState(nextState);
     setShowUndoConfirm(false);
+    playKeyTick();
+    triggerHaptic('wicket');
 
     const idem = `void-${last.id}-${Date.now()}`;
     await saveMatchLocal(updatedMatch);
@@ -280,7 +319,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
   }, [match, state, activeInnings, setMatch, setState]);
 
   useEffect(() => {
-    if (!authorized || showWicketModal || pendingExtra || showUndoConfirm) return;
+    if (!authorized || showWicketModal || pendingExtra || showUndoConfirm || showBowlerModal) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (['0', '1', '2', '3', '5'].includes(e.key)) {
@@ -309,6 +348,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
     showWicketModal,
     pendingExtra,
     showUndoConfirm,
+    showBowlerModal,
     commitDelivery,
     match?.config,
     strikerId,
@@ -480,25 +520,54 @@ function ScorerContent({ matchId }: { matchId: string }) {
 
   return (
     <div className="min-h-screen bg-[var(--cp-bg)] text-[var(--cp-text)] flex flex-col">
+      <CelebrationOverlay deliveries={match.deliveries} />
       {/* Compact Match Header */}
-      <header className="px-3 sm:px-6 py-2.5 bg-[var(--cp-surface)] border-b border-[var(--cp-border)] flex items-center justify-between gap-2 sticky top-0 z-20">
+      <header className="px-3 sm:px-6 h-14 bg-[var(--cp-surface)] border-b border-[var(--cp-border)] flex items-center justify-between gap-2 sticky top-0 z-20">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             href={`/matches/${match.publicId}`}
             aria-label="Back to match page"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-[var(--cp-text)] shrink-0"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/60 text-[var(--cp-text)] shrink-0 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div className="min-w-0">
-            <div className="font-bold text-sm truncate">{match.name}</div>
+            <div className="font-bold text-sm truncate leading-tight">{match.name}</div>
             <div className="text-[11px] text-[var(--cp-text-muted)] truncate">
               Inn {activeInnings} • {battingTeam.shortName} vs {bowlingTeam.shortName}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              setSoundEnabled(next);
+              if (next) playKeyTick();
+            }}
+            aria-label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
+            title={soundOn ? 'Sound On' : 'Sound Muted'}
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/60 text-[var(--cp-text)] cursor-pointer transition-colors"
+          >
+            {soundOn ? (
+              <Volume2 className="w-4 h-4 text-[var(--cp-primary)]" />
+            ) : (
+              <VolumeX className="w-4 h-4 text-[var(--cp-text-muted)]" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowTvDisplayModal(true)}
+            aria-label="Customize TV Display"
+            title="Customize TV Display Sections"
+            className="min-w-[40px] min-h-[40px] px-2.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/60 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-[var(--cp-primary)]" />
+            <span className="hidden md:inline">TV Display</span>
+          </button>
           <SyncStatusBadge
             online={online}
             syncing={syncing}
@@ -508,14 +577,19 @@ function ScorerContent({ matchId }: { matchId: string }) {
               flushPendingEvents(match.id).then((r) => setPendingCount(r.remainingCount))
             }
           />
-          <ThemeSwitcher compact />
+          <div className="hidden sm:block">
+            <ThemeSwitcher />
+          </div>
+          <div className="sm:hidden">
+            <ThemeSwitcher compact />
+          </div>
         </div>
       </header>
 
       {/* Main Responsive Scoring Workspace */}
-      <div className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 flex flex-col lg:grid lg:grid-cols-12 gap-4 lg:items-start">
         {/* Left Column (Score, Batters, Bowler, Recent Balls) */}
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 space-y-3 sm:space-y-4">
           {/* Score Panel */}
           <div className="cp-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -649,18 +723,16 @@ function ScorerContent({ matchId }: { matchId: string }) {
                   {inn?.batters[strikerId]?.runs ?? 0} ({inn?.batters[strikerId]?.balls ?? 0})
                 </span>
               </div>
-              <select
-                aria-label="Striker"
+              <Select
+                ariaLabel="Striker"
                 value={strikerId}
-                onChange={(e) => setStrikerId(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-[var(--cp-surface-2)] border border-[var(--cp-border)] text-sm"
-              >
-                {battingTeam.players.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setStrikerId}
+                options={battingTeam.players.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  sublabel: p.playingRole,
+                }))}
+              />
             </div>
 
             <div className="cp-card p-3 space-y-1.5">
@@ -678,18 +750,16 @@ function ScorerContent({ matchId }: { matchId: string }) {
                   <ArrowLeftRight className="w-3 h-3" /> Swap
                 </button>
               </div>
-              <select
-                aria-label="Non-Striker"
+              <Select
+                ariaLabel="Non-Striker"
                 value={nonStrikerId}
-                onChange={(e) => setNonStrikerId(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-[var(--cp-surface-2)] border border-[var(--cp-border)] text-sm"
-              >
-                {battingTeam.players.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setNonStrikerId}
+                options={battingTeam.players.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  sublabel: p.playingRole,
+                }))}
+              />
             </div>
 
             <div className="cp-card p-3 space-y-1.5">
@@ -699,21 +769,19 @@ function ScorerContent({ matchId }: { matchId: string }) {
                   {inn?.bowlers[bowlerId]?.wickets ?? 0}-{inn?.bowlers[bowlerId]?.runsConceded ?? 0}
                 </span>
               </div>
-              <select
-                aria-label="Current Bowler"
+              <Select
+                ariaLabel="Current Bowler"
                 value={bowlerId}
-                onChange={(e) => {
-                  setBowlerId(e.target.value);
+                onChange={(val) => {
+                  setBowlerId(val);
                   setBowlerWarning('');
                 }}
-                className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-[var(--cp-surface-2)] border border-[var(--cp-border)] text-sm"
-              >
-                {bowlingTeam.players.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                options={bowlingTeam.players.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  sublabel: p.bowlingStyle || p.playingRole,
+                }))}
+              />
               {bowlerWarning && (
                 <div className="text-[11px] text-[var(--cp-warning)] flex items-center gap-1">
                   <ShieldAlert className="w-3 h-3 shrink-0" /> {bowlerWarning}
@@ -749,19 +817,19 @@ function ScorerContent({ matchId }: { matchId: string }) {
         </div>
 
         {/* Right Column (One-Handed Mobile Keypad / Desktop Scoring Pad) */}
-        <div className="lg:col-span-5 cp-card p-4 space-y-3">
+        <div className="mt-auto lg:mt-0 lg:col-span-5 cp-card p-3.5 sm:p-5 space-y-3 sticky bottom-2 lg:static z-10">
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[var(--cp-text-muted)]">
             <span>Scoring Controls</span>
-            <span className="hidden sm:inline font-normal">Keys: 0–6, W, U</span>
+            <span className="hidden lg:inline font-normal">Keys: 0–6, W, U</span>
           </div>
 
-          <div className="grid grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
             {[0, 1, 2, 3].map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => commitDelivery({ runsOffBat: r }, `${r} run${r === 1 ? '' : 's'}`)}
-                className="min-h-[56px] rounded-lg bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] border border-[var(--cp-border)] text-xl font-black tabular-nums cursor-pointer"
+                className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-xl font-black tabular-nums cursor-pointer transition-all"
               >
                 {r}
               </button>
@@ -774,14 +842,14 @@ function ScorerContent({ matchId }: { matchId: string }) {
                   'FOUR!'
                 )
               }
-              className="min-h-[56px] rounded-lg bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] text-[var(--cp-primary-fg)] text-xl font-black tabular-nums cursor-pointer"
+              className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-xl font-black tabular-nums cursor-pointer transition-all"
             >
               {match.config.extras.boundaryFourRuns}
             </button>
             <button
               type="button"
               onClick={() => commitDelivery({ runsOffBat: 5 }, '5 runs')}
-              className="min-h-[56px] rounded-lg bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] border border-[var(--cp-border)] text-xl font-black tabular-nums cursor-pointer"
+              className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-xl font-black tabular-nums cursor-pointer transition-all"
             >
               5
             </button>
@@ -793,7 +861,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
                   'SIX!'
                 )
               }
-              className="min-h-[56px] rounded-lg bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] text-[var(--cp-primary-fg)] text-xl font-black tabular-nums cursor-pointer"
+              className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-xl font-black tabular-nums cursor-pointer transition-all"
             >
               {match.config.extras.boundarySixRuns}
             </button>
@@ -804,7 +872,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
                 setIncomingBatterId(availableBatters[0]?.id ?? '');
                 setShowWicketModal(true);
               }}
-              className="min-h-[56px] rounded-lg bg-[var(--cp-danger)] text-white text-sm font-black uppercase cursor-pointer"
+              className="min-h-[54px] sm:min-h-[60px] rounded-xl bg-[var(--cp-danger)] hover:opacity-90 active:scale-[0.97] text-white text-sm font-black uppercase cursor-pointer transition-all"
             >
               Wicket
             </button>
@@ -813,6 +881,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
           <div className="grid grid-cols-3 gap-2 text-xs font-bold pt-1">
             <Button
               variant="outline"
+              className="min-h-[44px] rounded-xl"
               onClick={() => {
                 setPendingExtra('wide');
                 setExtraRunsInput(match.config.extras.wideRuns);
@@ -822,6 +891,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
             </Button>
             <Button
               variant="outline"
+              className="min-h-[44px] rounded-xl"
               onClick={() => {
                 setPendingExtra('no_ball');
                 setExtraRunsInput(match.config.extras.noBallRuns);
@@ -831,6 +901,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
             </Button>
             <Button
               variant="outline"
+              className="min-h-[44px] rounded-xl"
               onClick={() => {
                 setPendingExtra('bye');
                 setExtraRunsInput(1);
@@ -840,6 +911,7 @@ function ScorerContent({ matchId }: { matchId: string }) {
             </Button>
             <Button
               variant="outline"
+              className="min-h-[44px] rounded-xl"
               onClick={() => {
                 setPendingExtra('leg_bye');
                 setExtraRunsInput(1);
@@ -849,11 +921,16 @@ function ScorerContent({ matchId }: { matchId: string }) {
             </Button>
             <Button
               variant="outline"
+              className="min-h-[44px] rounded-xl"
               onClick={() => commitDelivery({ isDeadBall: true }, 'Dead ball')}
             >
               Dead Ball
             </Button>
-            <Button variant="secondary" onClick={() => setShowUndoConfirm(true)}>
+            <Button
+              variant="secondary"
+              className="min-h-[44px] rounded-xl"
+              onClick={() => setShowUndoConfirm(true)}
+            >
               <RotateCcw className="w-3.5 h-3.5" /> Undo
             </Button>
           </div>
@@ -867,79 +944,74 @@ function ScorerContent({ matchId }: { matchId: string }) {
         title="Record Wicket"
       >
         <div className="space-y-3 text-sm">
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">Dismissal Type</span>
-            <select
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
+              Dismissal Type
+            </span>
+            <Select
+              ariaLabel="Dismissal type"
               value={dismissalType}
-              onChange={(e) => setDismissalType(e.target.value as DismissalType)}
-              className="w-full min-h-[44px] bg-[var(--cp-surface-2)] border border-[var(--cp-border)] rounded-lg px-3 py-2"
-            >
-              {match.config.enabledDismissals.map((d) => (
-                <option key={d} value={d}>
-                  {d.replace(/_/g, ' ').toUpperCase()}
-                </option>
-              ))}
-              {match.config.batting.allowRetiredHurt && (
-                <option value="retired_hurt">RETIRED HURT</option>
-              )}
-            </select>
-          </label>
+              onChange={(v) => setDismissalType(v as DismissalType)}
+              options={[
+                ...match.config.enabledDismissals.map((d) => ({
+                  value: d,
+                  label: d.replace(/_/g, ' ').toUpperCase(),
+                })),
+                ...(match.config.batting.allowRetiredHurt
+                  ? [{ value: 'retired_hurt', label: 'RETIRED HURT' }]
+                  : []),
+              ]}
+            />
+          </div>
 
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
               Dismissed Batter
             </span>
-            <select
+            <Select
+              ariaLabel="Dismissed batter"
               value={dismissedPlayerId}
-              onChange={(e) => setDismissedPlayerId(e.target.value)}
-              className="w-full min-h-[44px] bg-[var(--cp-surface-2)] border border-[var(--cp-border)] rounded-lg px-3 py-2"
-            >
-              {[strikerId, nonStrikerId].filter(Boolean).map((pid) => {
+              onChange={setDismissedPlayerId}
+              options={[strikerId, nonStrikerId].filter(Boolean).map((pid) => {
                 const p = battingTeam.players.find((x) => x.id === pid);
-                return (
-                  <option key={pid} value={pid}>
-                    {p?.name ?? pid}
-                  </option>
-                );
+                return { value: pid, label: p?.name ?? pid };
               })}
-            </select>
-          </label>
+            />
+          </div>
 
           {['caught', 'run_out', 'stumped'].includes(dismissalType) && (
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[var(--cp-text-muted)]">Fielder</span>
-              <select
+            <div className="space-y-1">
+              <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
+                Fielder
+              </span>
+              <Select
+                ariaLabel="Fielder"
                 value={fielderId}
-                onChange={(e) => setFielderId(e.target.value)}
-                className="w-full min-h-[44px] bg-[var(--cp-surface-2)] border border-[var(--cp-border)] rounded-lg px-3 py-2"
-              >
-                <option value="">Select fielder...</option>
-                {bowlingTeam.players.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setFielderId}
+                placeholder="Select fielder..."
+                options={[
+                  { value: '', label: 'Select fielder...' },
+                  ...bowlingTeam.players.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
+            </div>
           )}
 
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
               Incoming Batter
             </span>
-            <select
+            <Select
+              ariaLabel="Incoming batter"
               value={incomingBatterId}
-              onChange={(e) => setIncomingBatterId(e.target.value)}
-              className="w-full min-h-[44px] bg-[var(--cp-surface-2)] border border-[var(--cp-border)] rounded-lg px-3 py-2"
-            >
-              <option value="">None (All out / Last man)</option>
-              {availableBatters.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setIncomingBatterId}
+              placeholder="None (All out / Last man)"
+              options={[
+                { value: '', label: 'None (All out / Last man)' },
+                ...availableBatters.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+          </div>
 
           <label className="block space-y-1">
             <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
@@ -989,19 +1061,53 @@ function ScorerContent({ matchId }: { matchId: string }) {
         title={pendingExtra ? `Record ${pendingExtra.replace(/_/g, ' ').toUpperCase()}` : 'Extra'}
       >
         <div className="space-y-4">
-          <label className="block space-y-1 text-sm">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
               Total Extra Runs
             </span>
-            <input
-              type="number"
-              min={1}
-              max={12}
-              value={extraRunsInput}
-              onChange={(e) => setExtraRunsInput(Math.max(1, Number(e.target.value) || 1))}
-              className="w-full min-h-[44px] bg-[var(--cp-surface-2)] border border-[var(--cp-border)] rounded-lg px-3 py-2 tabular-nums"
-            />
-          </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Decrease extra runs"
+                onClick={() => setExtraRunsInput((v) => Math.max(1, v - 1))}
+                className="min-w-[48px] min-h-[48px] rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] text-lg font-bold cursor-pointer"
+              >
+                −
+              </button>
+              <input
+                type="number"
+                min={1}
+                max={12}
+                value={extraRunsInput}
+                onChange={(e) => setExtraRunsInput(Math.max(1, Number(e.target.value) || 1))}
+                className="flex-1 min-h-[48px] bg-[var(--cp-surface-2)] border border-[var(--cp-border)] rounded-lg px-3 py-2 text-center text-lg font-bold tabular-nums"
+              />
+              <button
+                type="button"
+                aria-label="Increase extra runs"
+                onClick={() => setExtraRunsInput((v) => Math.min(12, v + 1))}
+                className="min-w-[48px] min-h-[48px] rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)] text-lg font-bold cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+            <div className="grid grid-cols-6 gap-1.5 pt-1">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setExtraRunsInput(n)}
+                  className={`min-h-[38px] rounded-lg border text-xs font-bold tabular-nums cursor-pointer transition-colors ${
+                    extraRunsInput === n
+                      ? 'bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] border-transparent'
+                      : 'bg-[var(--cp-surface-2)] border-[var(--cp-border)] text-[var(--cp-text)]'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
           <Button
             className="w-full"
             onClick={async () => {
@@ -1035,6 +1141,102 @@ function ScorerContent({ matchId }: { matchId: string }) {
           <Button variant="danger" className="flex-1" onClick={handleUndoLast}>
             Confirm Undo
           </Button>
+        </div>
+      </ResponsiveDialog>
+
+      {/* Change Bowler End-of-Over Popup */}
+      <ResponsiveDialog
+        open={showBowlerModal}
+        onClose={() => setShowBowlerModal(false)}
+        title={`Over ${inn?.overs.length ?? 0} Complete — Change Bowler`}
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-[var(--cp-text-muted)]">
+            Select the bowler for Over {(inn?.overs.length ?? 0) + 1} ({bowlingTeam.name}).
+          </p>
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            {bowlingTeam.players.map((p) => {
+              const stats = inn?.bowlers[p.id];
+              const check = inn
+                ? validateBowlerSelection(inn, p.id, match.config)
+                : { valid: true };
+              const isSelected = p.id === bowlerId;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={!check.valid}
+                  onClick={() => {
+                    setBowlerId(p.id);
+                    setBowlerWarning('');
+                    setShowBowlerModal(false);
+                  }}
+                  className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors ${
+                    !check.valid
+                      ? 'opacity-50 cursor-not-allowed bg-[var(--cp-surface-2)] border-[var(--cp-border)]'
+                      : isSelected
+                        ? 'bg-[var(--cp-primary)]/12 border-[var(--cp-primary)] text-[var(--cp-primary)] cursor-pointer'
+                        : 'bg-[var(--cp-surface-2)] border-[var(--cp-border)] hover:border-[var(--cp-primary)] cursor-pointer'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm truncate">{p.name}</div>
+                    <div className="text-[11px] text-[var(--cp-text-muted)]">
+                      {!check.valid ? check.reason : p.bowlingStyle || p.playingRole || 'Bowler'}
+                    </div>
+                  </div>
+                  <div className="text-xs font-mono tabular-nums shrink-0 text-[var(--cp-text)]">
+                    {stats
+                      ? `${stats.oversDisplay}-${stats.maidens}-${stats.runsConceded}-${stats.wickets}`
+                      : '0.0-0-0-0'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </ResponsiveDialog>
+
+      {/* TV Display Sections Configurator */}
+      <ResponsiveDialog
+        open={showTvDisplayModal}
+        onClose={() => setShowTvDisplayModal(false)}
+        title="TV Scoreboard Display Sections"
+      >
+        <div className="space-y-3 text-sm">
+          <div className="flex items-center justify-between text-xs text-[var(--cp-text-muted)]">
+            <span>Choose which stats appear on the Fullscreen TV Scoreboard.</span>
+            <button
+              type="button"
+              onClick={() => {
+                setTvPrefs(DEFAULT_TV_PREFS);
+                saveTvPrefs(DEFAULT_TV_PREFS);
+              }}
+              className="text-[var(--cp-primary)] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 ml-2"
+            >
+              <RotateCcw className="w-3 h-3" /> Reset
+            </button>
+          </div>
+          <div className="divide-y divide-[var(--cp-border)] border border-[var(--cp-border)] rounded-lg bg-[var(--cp-surface-2)]">
+            {TV_PREF_LABELS.map((item) => (
+              <label
+                key={item.key}
+                className="flex items-center justify-between px-3.5 py-3 cursor-pointer"
+              >
+                <span className="font-medium text-xs sm:text-sm">{item.label}</span>
+                <input
+                  type="checkbox"
+                  checked={tvPrefs[item.key]}
+                  onChange={() => {
+                    const next = { ...tvPrefs, [item.key]: !tvPrefs[item.key] };
+                    setTvPrefs(next);
+                    saveTvPrefs(next);
+                  }}
+                  className="w-4 h-4 accent-[var(--cp-primary)] cursor-pointer"
+                />
+              </label>
+            ))}
+          </div>
         </div>
       </ResponsiveDialog>
 
@@ -1078,26 +1280,25 @@ function ScorerContent({ matchId }: { matchId: string }) {
               />
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+            <div className="space-y-1">
+              <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
                 Select Bowler (
                 {dtConfig.bowlerSelectionAuthority === 'fielding_captain'
                   ? 'Fielding Captain'
                   : 'Batting Team'}
                 )
               </span>
-              <select
+              <Select
+                ariaLabel="Select Double Trouble bowler"
                 value={dtBowlerInput}
-                onChange={(e) => setDtBowlerInput(e.target.value)}
-                className="w-full min-h-[44px] bg-[var(--cp-surface-2)] border border-[var(--cp-border)] rounded-lg px-3 py-2"
-              >
-                {bowlingTeam.players.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setDtBowlerInput}
+                options={bowlingTeam.players.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  sublabel: p.bowlingStyle || p.playingRole,
+                }))}
+              />
+            </div>
 
             {dtError && (
               <div className="text-xs font-semibold text-[var(--cp-danger)]">{dtError}</div>

@@ -2,14 +2,23 @@
 
 import React, { use, useState } from 'react';
 import Link from 'next/link';
-import { Copy, Maximize2, FileText, Radio, Shield, Zap } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Copy, Maximize2, FileText, Radio, Shield, Trash2, Zap } from 'lucide-react';
 import { useLiveMatch } from '@/lib/hooks/useLiveMatch';
 import { generateDeliveryCommentary } from '@/lib/scoring-engine/commentary';
+import { DeleteConfirmDialog } from '@/components/ui/DeleteConfirmDialog';
+import { deleteMatchLocal, getScoringTokenLocal } from '@/lib/offline/idb';
+import { useAdminAuth } from '@/components/AdminAuthProvider';
+import { CelebrationOverlay } from '@/components/CelebrationOverlay';
 
 export default function PublicMatchPage({ params }: { params: Promise<{ matchId: string }> }) {
   const { matchId } = use(params);
+  const router = useRouter();
+  const { isAdmin } = useAdminAuth();
   const { match, state, loading, error } = useLiveMatch(matchId);
   const [copied, setCopied] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [savedToken, setSavedToken] = useState('');
 
   if (loading) {
     return <div className="p-8 text-sm text-[var(--cp-text-muted)]">Loading live scoreboard...</div>;
@@ -44,6 +53,7 @@ export default function PublicMatchPage({ params }: { params: Promise<{ matchId:
 
   return (
     <div className="space-y-5">
+      <CelebrationOverlay deliveries={match.deliveries} />
       {/* Top Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -83,12 +93,30 @@ export default function PublicMatchPage({ params }: { params: Promise<{ matchId:
           >
             <Maximize2 className="w-3.5 h-3.5" /> TV Screen
           </Link>
-          <Link
-            href={`/matches/${match.publicId}/score`}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]"
-          >
-            <Shield className="w-3.5 h-3.5" /> Scorer
-          </Link>
+          {isAdmin && (
+            <>
+              <Link
+                href={`/matches/${match.publicId}/score`}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]"
+              >
+                <Shield className="w-3.5 h-3.5" /> Scorer
+              </Link>
+              <button
+                type="button"
+                aria-label="Delete match"
+                onClick={async () => {
+                  const t =
+                    (await getScoringTokenLocal(match.publicId).catch(() => null)) ??
+                    (await getScoringTokenLocal(match.id).catch(() => null));
+                  setSavedToken(t?.token ?? '');
+                  setDeleteOpen(true);
+                }}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--cp-danger)]/40 text-[var(--cp-danger)] bg-[var(--cp-surface)] hover:bg-[var(--cp-danger)]/10 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Delete
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -265,6 +293,29 @@ export default function PublicMatchPage({ params }: { params: Promise<{ matchId:
           )}
         </div>
       </div>
+
+      <DeleteConfirmDialog
+        open={deleteOpen}
+        entityType="Match"
+        itemName={match.name}
+        requireToken={!isAdmin}
+        initialToken={savedToken}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={async (tok) => {
+          const res = await fetch(`/api/matches/${encodeURIComponent(match.publicId)}`, {
+            method: 'DELETE',
+            headers: {
+              ...(tok ? { 'x-scoring-token': tok } : {}),
+            },
+          });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || 'Unauthorized or failed to delete match');
+          }
+          await deleteMatchLocal(match.id, match.publicId).catch(() => {});
+          router.push('/matches');
+        }}
+      />
     </div>
   );
 }

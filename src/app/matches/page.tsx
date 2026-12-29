@@ -1,9 +1,11 @@
+import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { PlusCircle } from 'lucide-react';
 import { listMatches } from '@/lib/server/store';
 import { recomputeMatchState } from '@/lib/scoring-engine/engine';
+import { AdminOnly } from '@/components/AdminOnly';
 
-export default async function MatchesPage() {
+async function MatchesContent() {
   const matches = await listMatches();
 
   return (
@@ -17,12 +19,14 @@ export default async function MatchesPage() {
             Public live scoreboards and scorer entry points.
           </p>
         </div>
-        <Link
-          href="/matches/new"
-          className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] font-bold text-sm"
-        >
-          <PlusCircle className="w-4 h-4" /> New Match
-        </Link>
+        <AdminOnly>
+          <Link
+            href="/matches/new"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] font-bold text-sm"
+          >
+            <PlusCircle className="w-4 h-4" /> New Match
+          </Link>
+        </AdminOnly>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -62,17 +66,29 @@ export default async function MatchesPage() {
                 >
                   TV Display
                 </Link>
-                <Link
-                  href={`/matches/${m.publicId}/score`}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] sm:ml-auto inline-flex items-center justify-center"
-                >
-                  Score Match
-                </Link>
+                <AdminOnly>
+                  <Link
+                    href={`/matches/${m.publicId}/score`}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)] sm:ml-auto inline-flex items-center justify-center"
+                  >
+                    Score Match
+                  </Link>
+                </AdminOnly>
               </div>
             </div>
           );
         })}
       </div>
     </div>
+  );
+}
+
+export default function MatchesPage() {
+  return (
+    <Suspense
+      fallback={<div className="p-8 text-sm text-[var(--cp-text-muted)]">Loading matches...</div>}
+    >
+      <MatchesContent />
+    </Suspense>
   );
 }

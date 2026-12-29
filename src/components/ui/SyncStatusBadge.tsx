@@ -24,7 +24,7 @@ export function SyncStatusBadge({
     return (
       <span
         role="status"
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-[var(--cp-text)] text-xs font-medium"
+        className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-[var(--cp-text)] text-xs font-medium whitespace-nowrap"
       >
         <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--cp-primary)]" />
         <span>{compact ? `Syncing (${pendingCount})` : `Syncing ${pendingCount} pending...`}</span>
@@ -36,7 +36,7 @@ export function SyncStatusBadge({
     return (
       <span
         role="status"
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--cp-warning)]/40 bg-[var(--cp-warning)]/10 text-[var(--cp-warning)] text-xs font-semibold"
+        className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--cp-warning)]/40 bg-[var(--cp-warning)]/10 text-[var(--cp-warning)] text-xs font-semibold whitespace-nowrap"
       >
         <WifiOff className="w-3.5 h-3.5 shrink-0" />
         <span>
@@ -53,7 +53,7 @@ export function SyncStatusBadge({
       <button
         type="button"
         onClick={onSyncClick}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--cp-warning)]/40 bg-[var(--cp-warning)]/10 text-[var(--cp-warning)] text-xs font-semibold hover:opacity-90"
+        className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--cp-warning)]/40 bg-[var(--cp-warning)]/10 text-[var(--cp-warning)] text-xs font-semibold hover:opacity-90 whitespace-nowrap cursor-pointer"
       >
         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
         <span>{pendingCount} pending sync — Tap to retry</span>
@@ -64,7 +64,7 @@ export function SyncStatusBadge({
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--cp-success)]/30 bg-[var(--cp-success)]/10 text-[var(--cp-success)] text-xs font-semibold"
+      className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--cp-success)]/30 bg-[var(--cp-success)]/10 text-[var(--cp-success)] text-xs font-semibold whitespace-nowrap"
     >
       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
       <span>{compact ? 'Synced' : 'Online — synced'}</span>

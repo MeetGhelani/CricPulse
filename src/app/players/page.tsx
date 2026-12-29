@@ -1,15 +1,27 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import type { Player } from '@/types/cricket';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { DeleteConfirmDialog } from '@/components/ui/DeleteConfirmDialog';
+import { AdminGuard } from '@/components/AdminGuard';
 
 export default function PlayersPage() {
+  return (
+    <AdminGuard title="Admin Sign In Required for Players">
+      <PlayersContent />
+    </AdminGuard>
+  );
+}
+
+function PlayersContent() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [name, setName] = useState('');
   const [jersey, setJersey] = useState('');
   const [role, setRole] = useState('All-rounder');
+  const [deleteTarget, setDeleteTarget] = useState<Player | null>(null);
 
   const load = async () => {
     const res = await fetch('/api/players');
@@ -36,6 +48,18 @@ export default function PlayersPage() {
     setName('');
     setJersey('');
     load();
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const res = await fetch(`/api/players/${encodeURIComponent(deleteTarget.id)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Failed to delete player');
+    }
+    await load();
   };
 
   return (
@@ -69,26 +93,27 @@ export default function PlayersPage() {
             className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] tabular-nums"
           />
         </label>
-        <label className="w-40 space-y-1 text-sm">
-          <span className="text-xs font-semibold text-[var(--cp-text-muted)]">Role</span>
-          <select
+        <div className="w-44 space-y-1 text-sm">
+          <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">Role</span>
+          <Select
+            ariaLabel="Playing role"
             value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)]"
-          >
-            <option>Batter</option>
-            <option>Bowler</option>
-            <option>All-rounder</option>
-            <option>Wicketkeeper</option>
-          </select>
-        </label>
+            onChange={setRole}
+            options={[
+              { value: 'Batter', label: 'Batter' },
+              { value: 'Bowler', label: 'Bowler' },
+              { value: 'All-rounder', label: 'All-rounder' },
+              { value: 'Wicketkeeper', label: 'Wicketkeeper' },
+            ]}
+          />
+        </div>
         <Button type="submit">
           <Plus className="w-4 h-4" /> Add Player
         </Button>
       </form>
 
       <div className="cp-card overflow-x-auto">
-        <table className="w-full min-w-[480px] text-sm text-left">
+        <table className="w-full min-w-[520px] text-sm text-left">
           <thead className="bg-[var(--cp-surface-2)] text-xs uppercase text-[var(--cp-text-muted)] border-b border-[var(--cp-border)]">
             <tr>
               <th className="px-4 py-3">#</th>
@@ -96,6 +121,7 @@ export default function PlayersPage() {
               <th className="px-4 py-3">Role</th>
               <th className="px-4 py-3">Batting</th>
               <th className="px-4 py-3">Bowling</th>
+              <th className="px-4 py-3 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--cp-border)]">
@@ -108,11 +134,29 @@ export default function PlayersPage() {
                 <td className="px-4 py-3 text-xs">{p.playingRole}</td>
                 <td className="px-4 py-3 text-xs text-[var(--cp-text-muted)]">{p.battingStyle}</td>
                 <td className="px-4 py-3 text-xs text-[var(--cp-text-muted)]">{p.bowlingStyle}</td>
+                <td className="px-4 py-2 text-right">
+                  <button
+                    type="button"
+                    aria-label={`Delete ${p.name}`}
+                    onClick={() => setDeleteTarget(p)}
+                    className="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-lg text-[var(--cp-text-muted)] hover:text-[var(--cp-danger)] hover:bg-[var(--cp-danger)]/10 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      <DeleteConfirmDialog
+        open={Boolean(deleteTarget)}
+        entityType="Player"
+        itemName={deleteTarget?.name ?? ''}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

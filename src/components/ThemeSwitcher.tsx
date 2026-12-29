@@ -1,12 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Monitor, Moon, Palette, Sun } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 
 export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
   const { preference, theme, setPreference, themes } = useTheme();
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const lightThemes = themes.filter((t) => t.mode === 'light');
   const darkThemes = themes.filter((t) => t.mode === 'dark');
@@ -20,12 +25,18 @@ export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
         className="min-h-[40px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface)] hover:bg-[var(--cp-surface-2)] text-xs font-medium text-[var(--cp-text)] transition-colors cursor-pointer"
       >
         <span className="flex items-center gap-2">
-          {theme.mode === 'light' ? (
+          {!mounted ? (
+            <Palette className="w-3.5 h-3.5 text-[var(--cp-primary)]" />
+          ) : theme.mode === 'light' ? (
             <Sun className="w-3.5 h-3.5 text-[var(--cp-primary)]" />
           ) : (
             <Moon className="w-3.5 h-3.5 text-[var(--cp-primary)]" />
           )}
-          {!compact && <span className="truncate max-w-[120px]">{theme.name}</span>}
+          {!compact && (
+            <span className="truncate max-w-[120px]">
+              {mounted ? theme.name : 'Theme'}
+            </span>
+          )}
         </span>
         {!compact && <Palette className="w-3.5 h-3.5 text-[var(--cp-text-muted)]" />}
       </button>

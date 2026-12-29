@@ -123,6 +123,19 @@ export async function getAllMatchesLocal(): Promise<MatchRecord[]> {
   return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+export async function deleteMatchLocal(matchId: string, publicId?: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('matches', matchId);
+  await db.delete('scoring_tokens', matchId);
+  if (publicId) {
+    await db.delete('scoring_tokens', publicId);
+  }
+  const pending = await db.getAllFromIndex('pending_events', 'by-match', matchId);
+  for (const ev of pending) {
+    await db.delete('pending_events', ev.id);
+  }
+}
+
 export async function enqueuePendingEvent(event: PendingSyncEvent): Promise<void> {
   const db = await getDB();
   await db.put('pending_events', event);

@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { AppShell } from '@/components/AppShell';
 import { ThemeProvider } from '@/components/ThemeProvider';
+import { AdminAuthProvider } from '@/components/AdminAuthProvider';
 import { THEME_OPTIONS, THEME_STORAGE_KEY } from '@/lib/theme/themes';
 
 const geistSans = Geist({
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#2563EB',
+  themeColor: '#6A00FF',
   width: 'device-width',
   initialScale: 1,
 };
@@ -33,9 +34,9 @@ const themeInitScript = `
 (function(){
   try {
     var themes = ${JSON.stringify(THEME_OPTIONS.map((t) => ({ id: t.id, mode: t.mode, vars: t.vars })))};
-    var pref = localStorage.getItem('${THEME_STORAGE_KEY}') || 'classic-sport';
-    var id = pref === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight-arena' : 'classic-sport') : pref;
-    var found = themes.find(function(t){ return t.id === id; }) || themes[0];
+    var pref = localStorage.getItem('${THEME_STORAGE_KEY}') || 'cricpulse-neon';
+    var id = pref === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'cricpulse-neon' : 'terracotta-pitch') : pref;
+    var found = themes.find(function(t){ return t.id === id; }) || themes[3];
     var root = document.documentElement;
     root.setAttribute('data-theme', found.id);
     root.setAttribute('data-mode', found.mode);
@@ -56,9 +57,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-full">
         <ThemeProvider>
-          <Suspense fallback={<div className="min-h-screen bg-[var(--cp-bg)]" />}>
-            <AppShell>{children}</AppShell>
-          </Suspense>
+          <AdminAuthProvider>
+            <Suspense fallback={<div className="min-h-screen bg-[var(--cp-bg)]" />}>
+              <AppShell>{children}</AppShell>
+            </Suspense>
+          </AdminAuthProvider>
         </ThemeProvider>
       </body>
     </html>

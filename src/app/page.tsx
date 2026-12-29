@@ -1,9 +1,11 @@
+import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { Activity, PlusCircle, Sliders, Trophy, Users, ArrowRight } from 'lucide-react';
 import { listMatches, listPresets, listTeams, listTournaments } from '@/lib/server/store';
 import { recomputeMatchState } from '@/lib/scoring-engine/engine';
+import { AdminOnly } from '@/components/AdminOnly';
 
-export default async function DashboardPage() {
+async function DashboardContent() {
   const [matches, presets, teams, tournaments] = await Promise.all([
     listMatches(),
     listPresets(),
@@ -29,22 +31,24 @@ export default async function DashboardPage() {
             Create custom or preset matches without login. Score offline-first and broadcast live.
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <Link
-            href="/matches/new"
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] text-[var(--cp-primary-fg)] font-semibold text-sm transition-colors"
-          >
-            <PlusCircle className="w-4 h-4" />
-            Create Match
-          </Link>
-          <Link
-            href="/presets"
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--cp-surface)] border border-[var(--cp-border)] hover:border-[var(--cp-primary)] text-[var(--cp-text)] font-medium text-sm transition-colors"
-          >
-            <Sliders className="w-4 h-4" />
-            Manage Presets
-          </Link>
-        </div>
+        <AdminOnly>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <Link
+              href="/matches/new"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] text-[var(--cp-primary-fg)] font-semibold text-sm transition-colors"
+            >
+              <PlusCircle className="w-4 h-4" />
+              Create Match
+            </Link>
+            <Link
+              href="/presets"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--cp-surface)] border border-[var(--cp-border)] hover:border-[var(--cp-primary)] text-[var(--cp-text)] font-medium text-sm transition-colors"
+            >
+              <Sliders className="w-4 h-4" />
+              Manage Presets
+            </Link>
+          </div>
+        </AdminOnly>
       </div>
 
       {/* KPI Strip */}
@@ -188,12 +192,14 @@ export default async function DashboardPage() {
                     >
                       Card
                     </Link>
-                    <Link
-                      href={`/matches/${m.publicId}/score`}
-                      className="min-h-[38px] flex-1 inline-flex items-center justify-center rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]"
-                    >
-                      Score
-                    </Link>
+                    <AdminOnly>
+                      <Link
+                        href={`/matches/${m.publicId}/score`}
+                        className="min-h-[38px] flex-1 inline-flex items-center justify-center rounded-lg bg-[var(--cp-primary)] text-[var(--cp-primary-fg)]"
+                      >
+                        Score
+                      </Link>
+                    </AdminOnly>
                   </div>
                 </div>
               );
@@ -234,5 +240,17 @@ export default async function DashboardPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-8 text-sm text-[var(--cp-text-muted)]">Loading dashboard...</div>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   );
 }

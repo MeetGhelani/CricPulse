@@ -7,8 +7,17 @@ import type { MatchPreset } from '@/types/cricket';
 import { MatchConfigEditor } from '@/components/MatchConfigEditor';
 import { createBaseConfig } from '@/lib/presets/default-presets';
 import { Button } from '@/components/ui/Button';
+import { AdminGuard } from '@/components/AdminGuard';
 
 export default function PresetsPage() {
+  return (
+    <AdminGuard title="Admin Sign In Required for Presets">
+      <PresetsContent />
+    </AdminGuard>
+  );
+}
+
+function PresetsContent() {
   const [presets, setPresets] = useState<MatchPreset[]>([]);
   const [selected, setSelected] = useState<MatchPreset | null>(null);
   const [name, setName] = useState('');

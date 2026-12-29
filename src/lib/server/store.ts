@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import type {
@@ -13,7 +14,7 @@ import type {
   Venue,
 } from '@/types/cricket';
 import { DEFAULT_PRESETS } from '@/lib/presets/default-presets';
-import { recomputeMatchState } from '@/lib/scoring-engine/engine';
+import { isLegalDelivery, recomputeMatchState } from '@/lib/scoring-engine/engine';
 import { validateDoubleTroubleNomination } from '@/lib/scoring-engine/double-trouble';
 import {
   generatePublicMatchId,
@@ -49,7 +50,8 @@ interface LocalDB {
   scoringSessions: Record<string, ScoringSessionRecord>;
 }
 
-const DB_FILE = path.join(process.cwd(), '.next', 'cricpulse-dev-db.json');
+const DB_FILE = path.join(os.tmpdir(), 'cricpulse-dev-db.json');
+let memoryDB: LocalDB | null = null;
 
 function createSeedDB(): LocalDB {
   const players: Player[] = [
@@ -120,23 +122,36 @@ function createSeedDB(): LocalDB {
 }
 
 function readLocalDB(): LocalDB {
+  if (memoryDB) return memoryDB;
   try {
     if (!fs.existsSync(DB_FILE)) {
       const seed = createSeedDB();
-      fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
-      fs.writeFileSync(DB_FILE, JSON.stringify(seed, null, 2));
+      memoryDB = seed;
+      try {
+        fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+        fs.writeFileSync(DB_FILE, JSON.stringify(seed, null, 2));
+      } catch {
+        // Read-only filesystem fallback: keep in memory
+      }
       return seed;
     }
     const raw = fs.readFileSync(DB_FILE, 'utf-8');
-    return JSON.parse(raw) as LocalDB;
+    memoryDB = JSON.parse(raw) as LocalDB;
+    return memoryDB;
   } catch {
-    return createSeedDB();
+    memoryDB = createSeedDB();
+    return memoryDB;
   }
 }
 
 function writeLocalDB(db: LocalDB): void {
-  fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  memoryDB = db;
+  try {
+    fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  } catch {
+    // Read-only filesystem fallback: already stored in memoryDB
+  }
 }
 
 // ============================================================================
@@ -294,6 +309,20 @@ export async function createTeam(input: Omit<Team, 'id'>): Promise<Team> {
   return team;
 }
 
+export async function deleteTeam(id: string): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb.from('teams').delete().eq('id', id);
+    if (!error) return true;
+  }
+  const db = readLocalDB();
+  const before = db.teams.length;
+  db.teams = db.teams.filter((t) => t.id !== id);
+  if (db.teams.length === before) return false;
+  writeLocalDB(db);
+  return true;
+}
+
 export async function listPlayers(): Promise<Player[]> {
   const sb = getSupabaseAdminClient();
   if (sb) {
@@ -337,28 +366,137 @@ export async function createPlayer(input: Omit<Player, 'id'>): Promise<Player> {
   return player;
 }
 
+export async function deletePlayer(id: string): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb.from('players').delete().eq('id', id);
+    if (!error) return true;
+  }
+  const db = readLocalDB();
+  const before = db.players.length;
+  db.players = db.players.filter((p) => p.id !== id);
+  if (db.players.length === before) return false;
+  writeLocalDB(db);
+  return true;
+}
+
 export async function listVenues(): Promise<Venue[]> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { data, error } = await sb.from('venues').select('*').order('created_at', { ascending: false });
+    if (!error && data) {
+      return data.map((v) => ({
+        id: v.id,
+        name: v.name,
+        city: v.city ?? undefined,
+        country: v.country ?? undefined,
+        surfaceType: v.surface_type ?? 'Turf',
+        notes: v.notes ?? undefined,
+      }));
+    }
+  }
   return readLocalDB().venues;
 }
 
 export async function createVenue(input: Omit<Venue, 'id'>): Promise<Venue> {
   const venue: Venue = { ...input, id: `vn-${crypto.randomUUID().slice(0, 8)}` };
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { data } = await sb
+      .from('venues')
+      .insert({
+        name: venue.name,
+        city: venue.city ?? null,
+        country: venue.country ?? null,
+        surface_type: venue.surfaceType ?? 'Turf',
+        notes: venue.notes ?? null,
+      })
+      .select()
+      .single();
+    if (data) return { ...venue, id: data.id };
+  }
   const db = readLocalDB();
   db.venues.unshift(venue);
   writeLocalDB(db);
   return venue;
 }
 
+export async function deleteVenue(id: string): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb.from('venues').delete().eq('id', id);
+    if (!error) return true;
+  }
+  const db = readLocalDB();
+  const before = db.venues.length;
+  db.venues = db.venues.filter((v) => v.id !== id);
+  if (db.venues.length === before) return false;
+  writeLocalDB(db);
+  return true;
+}
+
 export async function listTournaments(): Promise<Tournament[]> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { data, error } = await sb.from('tournaments').select('*').order('created_at', { ascending: false });
+    if (!error && data) {
+      return data.map((t) => ({
+        id: t.id,
+        name: t.name,
+        format: t.format,
+        startDate: t.start_date ?? undefined,
+        endDate: t.end_date ?? undefined,
+        status: t.status,
+        teamIds: [],
+        pointsForWin: Number(t.rules?.pointsForWin ?? 2),
+        pointsForTie: Number(t.rules?.pointsForTie ?? 1),
+        pointsForNoResult: Number(t.rules?.pointsForNoResult ?? 1),
+      }));
+    }
+  }
   return readLocalDB().tournaments;
 }
 
 export async function createTournament(input: Omit<Tournament, 'id'>): Promise<Tournament> {
   const t: Tournament = { ...input, id: `tr-${crypto.randomUUID().slice(0, 8)}` };
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { data } = await sb
+      .from('tournaments')
+      .insert({
+        name: t.name,
+        format: t.format,
+        start_date: t.startDate ?? null,
+        end_date: t.endDate ?? null,
+        status: t.status,
+        rules: {
+          pointsForWin: t.pointsForWin,
+          pointsForTie: t.pointsForTie,
+          pointsForNoResult: t.pointsForNoResult,
+        },
+      })
+      .select()
+      .single();
+    if (data) return { ...t, id: data.id };
+  }
   const db = readLocalDB();
   db.tournaments.unshift(t);
   writeLocalDB(db);
   return t;
+}
+
+export async function deleteTournament(id: string): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb.from('tournaments').delete().eq('id', id);
+    if (!error) return true;
+  }
+  const db = readLocalDB();
+  const before = db.tournaments.length;
+  db.tournaments = db.tournaments.filter((t) => t.id !== id);
+  if (db.tournaments.length === before) return false;
+  writeLocalDB(db);
+  return true;
 }
 
 // ============================================================================
@@ -368,53 +506,73 @@ export async function createTournament(input: Omit<Tournament, 'id'>): Promise<T
 export async function listMatches(): Promise<MatchRecord[]> {
   const sb = getSupabaseAdminClient();
   if (sb) {
-    const { data } = await sb
+    const { data, error } = await sb
       .from('matches')
-      .select('*, match_configurations(config), match_snapshots(state)')
+      .select('*, match_configurations(config), match_teams(*)')
       .order('created_at', { ascending: false });
-    if (data && data.length > 0) {
-      // Also merge local cache for rich team/delivery details if needed
-      const local = readLocalDB().matches;
-      const localMap = new Map(local.map((m) => [m.id, m]));
-      return data.map((row) => localMap.get(row.id) ?? ({
-        id: row.id,
-        publicId: row.public_id,
-        name: row.name,
-        formatLabel: row.format_label ?? undefined,
-        category: row.category,
-        ballType: row.ball_type,
-        venueName: row.venue_name ?? undefined,
-        status: row.status,
-        currentInnings: row.current_innings,
-        resultSummary: row.result_summary ?? undefined,
-        config: row.match_configurations?.config ?? DEFAULT_PRESETS[0].config,
-        teams: {
-          A: { id: 'a', side: 'A', name: 'Team A', shortName: 'TMA', players: [] },
-          B: { id: 'b', side: 'B', name: 'Team B', shortName: 'TMB', players: [] },
-        },
-        deliveries: [],
-        events: [],
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      } as MatchRecord));
+    if (!error && data) {
+      return data.map((row) => {
+        const teamsArr = (row.match_teams ?? []) as Array<{
+          id: string;
+          side: 'A' | 'B';
+          name: string;
+          short_name?: string;
+          logo_url?: string;
+        }>;
+        const tA = teamsArr.find((t) => t.side === 'A');
+        const tB = teamsArr.find((t) => t.side === 'B');
+        return {
+          id: row.id,
+          publicId: row.public_id,
+          name: row.name,
+          formatLabel: row.format_label ?? undefined,
+          category: row.category,
+          ballType: row.ball_type,
+          venueName: row.venue_name ?? undefined,
+          status: row.status,
+          currentInnings: row.current_innings,
+          resultSummary: row.result_summary ?? undefined,
+          config: row.match_configurations?.config ?? DEFAULT_PRESETS[0].config,
+          teams: {
+            A: {
+              id: tA?.id ?? 'a',
+              side: 'A',
+              name: tA?.name ?? 'Team A',
+              shortName: tA?.short_name ?? 'TMA',
+              logoUrl: tA?.logo_url ?? undefined,
+              players: [],
+            },
+            B: {
+              id: tB?.id ?? 'b',
+              side: 'B',
+              name: tB?.name ?? 'Team B',
+              shortName: tB?.short_name ?? 'TMB',
+              logoUrl: tB?.logo_url ?? undefined,
+              players: [],
+            },
+          },
+          deliveries: [],
+          events: [],
+          doubleTroubleNominations: row.double_trouble_nominations ?? [],
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        } as MatchRecord;
+      });
     }
   }
   return readLocalDB().matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export async function getMatchByIdOrPublicId(idOrPublicId: string): Promise<MatchRecord | null> {
-  const db = readLocalDB();
-  const found = db.matches.find(
-    (m) => m.id === idOrPublicId || m.publicId === idOrPublicId
-  );
-  if (found) return found;
-
   const sb = getSupabaseAdminClient();
   if (sb) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      idOrPublicId
+    );
     const { data: matchRow } = await sb
       .from('matches')
       .select('*')
-      .or(`id.eq.${idOrPublicId},public_id.eq.${idOrPublicId}`)
+      .eq(isUuid ? 'id' : 'public_id', idOrPublicId)
       .maybeSingle();
     if (!matchRow) return null;
 
@@ -459,7 +617,7 @@ export async function getMatchByIdOrPublicId(idOrPublicId: string): Promise<Matc
       tournamentId: matchRow.tournament_id ?? undefined,
       scheduledAt: matchRow.scheduled_at ?? undefined,
       status: matchRow.status,
-      tossWinnerSide: matchRow.toss_winner_team_id ? 'A' : 'A',
+      tossWinnerSide: matchRow.toss_winner_team_id === teamB?.id ? 'B' : 'A',
       tossDecision: (matchRow.toss_decision as 'bat' | 'bowl') ?? 'bat',
       currentInnings: matchRow.current_innings,
       resultSummary: matchRow.result_summary ?? undefined,
@@ -520,12 +678,14 @@ export async function getMatchByIdOrPublicId(idOrPublicId: string): Promise<Matc
         description: e.description,
         createdAt: e.created_at,
       })),
+      doubleTroubleNominations: matchRow.double_trouble_nominations ?? [],
       createdAt: matchRow.created_at,
       updatedAt: matchRow.updated_at,
     };
   }
 
-  return null;
+  const db = readLocalDB();
+  return db.matches.find((m) => m.id === idOrPublicId || m.publicId === idOrPublicId) ?? null;
 }
 
 export async function createMatch(
@@ -558,14 +718,37 @@ export async function createMatch(
     updatedAt: now,
   };
 
-  const db = readLocalDB();
-  db.matches.unshift(match);
-  db.matchAccess[matchId] = { matchId, tokenHash, isRevoked: false };
-  writeLocalDB(db);
-
   const sb = getSupabaseAdminClient();
   if (sb) {
-    await sb.from('matches').insert({
+    const teamAId = crypto.randomUUID();
+    const teamBId = crypto.randomUUID();
+    const mapPlayerRow = (p: MatchRecord['teams']['A']['players'][number], teamRowId: string, idx: number) => ({
+      id: crypto.randomUUID(),
+      match_id: matchId,
+      match_team_id: teamRowId,
+      player_id: p.playerId ?? null,
+      name: p.name,
+      jersey_number: p.jerseyNumber ?? null,
+      batting_style: p.battingStyle ?? null,
+      bowling_style: p.bowlingStyle ?? null,
+      playing_role: p.playingRole ?? null,
+      is_playing_xi: p.isPlayingXI,
+      is_substitute: p.isSubstitute,
+      is_captain: p.isCaptain,
+      is_wicketkeeper: p.isWicketkeeper,
+      batting_position: idx + 1,
+    });
+
+    const playersARows = match.teams.A.players.map((p, i) => mapPlayerRow(p, teamAId, i));
+    const playersBRows = match.teams.B.players.map((p, i) => mapPlayerRow(p, teamBId, i));
+
+    // Align returned match IDs with DB UUIDs
+    match.teams.A.id = teamAId;
+    match.teams.B.id = teamBId;
+    match.teams.A.players = match.teams.A.players.map((p, i) => ({ ...p, id: playersARows[i].id }));
+    match.teams.B.players = match.teams.B.players.map((p, i) => ({ ...p, id: playersBRows[i].id }));
+
+    const { error: matchErr } = await sb.from('matches').insert({
       id: matchId,
       public_id: publicId,
       name: match.name,
@@ -577,16 +760,75 @@ export async function createMatch(
       tournament_id: match.tournamentId ?? null,
       scheduled_at: match.scheduledAt ?? null,
       status: 'scheduled',
+      toss_winner_team_id: match.tossWinnerSide === 'B' ? teamBId : teamAId,
       toss_decision: match.tossDecision,
       current_innings: 1,
     });
-    await sb.from('match_access').insert({ match_id: matchId, token_hash: tokenHash });
-    await sb.from('match_configurations').insert({ match_id: matchId, config: match.config });
+    if (matchErr) {
+      throw new Error(matchErr.message);
+    }
+
+    await Promise.all([
+      sb.from('match_access').insert({ match_id: matchId, token_hash: tokenHash }),
+      sb.from('match_configurations').insert({ match_id: matchId, config: match.config }),
+      sb.from('match_teams').insert([
+        {
+          id: teamAId,
+          match_id: matchId,
+          team_id: match.teams.A.teamId ?? null,
+          side: 'A',
+          name: match.teams.A.name,
+          short_name: match.teams.A.shortName,
+          logo_url: match.teams.A.logoUrl ?? null,
+        },
+        {
+          id: teamBId,
+          match_id: matchId,
+          team_id: match.teams.B.teamId ?? null,
+          side: 'B',
+          name: match.teams.B.name,
+          short_name: match.teams.B.shortName,
+          logo_url: match.teams.B.logoUrl ?? null,
+        },
+      ]),
+    ]);
+
+    await sb.from('match_players').insert([...playersARows, ...playersBRows]);
     const state = recomputeMatchState(match);
-    await sb.from('match_snapshots').insert({ match_id: matchId, sequence_no: 0, state });
+    await Promise.all([
+      sb.from('match_snapshots').insert({ match_id: matchId, sequence_no: 0, state }),
+      sb.from('match_events').insert({
+        match_id: matchId,
+        event_type: 'status_change',
+        title: 'Match Created',
+        description: match.events[0].description,
+      }),
+    ]);
+    return { match, scoringToken };
   }
 
+  const db = readLocalDB();
+  db.matches.unshift(match);
+  db.matchAccess[matchId] = { matchId, tokenHash, isRevoked: false };
+  writeLocalDB(db);
+
   return { match, scoringToken };
+}
+
+export async function deleteMatch(id: string): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb.from('matches').delete().eq('id', id);
+    if (!error) return true;
+  }
+  const db = readLocalDB();
+  const before = db.matches.length;
+  db.matches = db.matches.filter((m) => m.id !== id);
+  if (db.matches.length === before) return false;
+  delete db.matchAccess[id];
+  delete db.scoringSessions[id];
+  writeLocalDB(db);
+  return true;
 }
 
 export async function authorizeScorer(
@@ -598,26 +840,25 @@ export async function authorizeScorer(
   if (!match) return { authorized: false, match: null, reason: 'Match not found' };
   if (!token) return { authorized: false, match, reason: 'Missing scoring token' };
 
-  const db = readLocalDB();
-  let access = db.matchAccess[match.id];
+  const sb = getSupabaseAdminClient();
+  let access: MatchAccessRecord | undefined;
 
-  if (!access) {
-    const sb = getSupabaseAdminClient();
-    if (sb) {
-      const { data } = await sb
-        .from('match_access')
-        .select('*')
-        .eq('match_id', match.id)
-        .single();
-      if (data) {
-        access = {
-          matchId: data.match_id,
-          tokenHash: data.token_hash,
-          isRevoked: data.is_revoked,
-          rotatedAt: data.rotated_at ?? undefined,
-        };
-      }
+  if (sb) {
+    const { data } = await sb
+      .from('match_access')
+      .select('*')
+      .eq('match_id', match.id)
+      .single();
+    if (data) {
+      access = {
+        matchId: data.match_id,
+        tokenHash: data.token_hash,
+        isRevoked: data.is_revoked,
+        rotatedAt: data.rotated_at ?? undefined,
+      };
     }
+  } else {
+    access = readLocalDB().matchAccess[match.id];
   }
 
   if (!access || access.isRevoked) {
@@ -628,28 +869,59 @@ export async function authorizeScorer(
     return { authorized: false, match, reason: 'Invalid scoring token' };
   }
 
-  // Check active scoring session lock if deviceId provided
   if (deviceId) {
-    const session = db.scoringSessions[match.id];
     const now = Date.now();
-    if (
-      session &&
-      session.deviceId !== deviceId &&
-      new Date(session.expiresAt).getTime() > now
-    ) {
-      return {
-        authorized: false,
-        match,
-        reason: 'Another device currently holds the active scoring session. Transfer session to take over.',
+    const expiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+    if (sb) {
+      const { data: session } = await sb
+        .from('scoring_sessions')
+        .select('*')
+        .eq('match_id', match.id)
+        .maybeSingle();
+      if (
+        session &&
+        session.device_id !== deviceId &&
+        new Date(session.expires_at).getTime() > now
+      ) {
+        return {
+          authorized: false,
+          match,
+          reason:
+            'Another device currently holds the active scoring session. Transfer session to take over.',
+        };
+      }
+      await sb.from('scoring_sessions').upsert(
+        {
+          match_id: match.id,
+          device_id: deviceId,
+          last_heartbeat_at: new Date(now).toISOString(),
+          expires_at: expiresAt,
+        },
+        { onConflict: 'match_id' }
+      );
+    } else {
+      const db = readLocalDB();
+      const session = db.scoringSessions[match.id];
+      if (
+        session &&
+        session.deviceId !== deviceId &&
+        new Date(session.expiresAt).getTime() > now
+      ) {
+        return {
+          authorized: false,
+          match,
+          reason:
+            'Another device currently holds the active scoring session. Transfer session to take over.',
+        };
+      }
+      db.scoringSessions[match.id] = {
+        matchId: match.id,
+        deviceId,
+        lastHeartbeatAt: new Date(now).toISOString(),
+        expiresAt,
       };
+      writeLocalDB(db);
     }
-    db.scoringSessions[match.id] = {
-      matchId: match.id,
-      deviceId,
-      lastHeartbeatAt: new Date(now).toISOString(),
-      expiresAt: new Date(now + 5 * 60 * 1000).toISOString(),
-    };
-    writeLocalDB(db);
   }
 
   return { authorized: true, match };
@@ -715,11 +987,26 @@ export async function applyDeliveryAction(
   idempotencyKey: string,
   payload: unknown
 ): Promise<{ status: number; match?: MatchRecord; error?: string }> {
-  const db = readLocalDB();
-  const idx = db.matches.findIndex((m) => m.id === matchId || m.publicId === matchId);
-  if (idx === -1) return { status: 404, error: 'Match not found' };
+  const sb = getSupabaseAdminClient();
+  let match: MatchRecord | null = null;
+  let localDb: LocalDB | null = null;
+  let localIdx = -1;
 
-  const match = db.matches[idx];
+  if (sb) {
+    match = await getMatchByIdOrPublicId(matchId);
+    if (!match) return { status: 404, error: 'Match not found' };
+  } else {
+    localDb = readLocalDB();
+    localIdx = localDb.matches.findIndex((m) => m.id === matchId || m.publicId === matchId);
+    if (localIdx === -1) return { status: 404, error: 'Match not found' };
+    match = localDb.matches[localIdx];
+  }
+
+  let newDelivery: DeliveryEvent | null = null;
+  let voidedDeliveryId: string | null = null;
+  let voidReason: string | null = null;
+  let editedDelivery: DeliveryEvent | null = null;
+  let newEvent: MatchEventLog | null = null;
 
   if (action === 'record_delivery') {
     const delivery = payload as DeliveryEvent;
@@ -729,14 +1016,19 @@ export async function applyDeliveryAction(
     if (duplicate) {
       return { status: 409, match, error: 'Duplicate idempotencyKey' };
     }
-    match.deliveries.push({ ...delivery, matchId: match.id, idempotencyKey });
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const deliveryId = uuidRegex.test(delivery.id) ? delivery.id : crypto.randomUUID();
+    newDelivery = { ...delivery, id: deliveryId, matchId: match.id, idempotencyKey };
+    match.deliveries.push(newDelivery);
   } else if (action === 'void_delivery') {
     const { deliveryId, reason } = payload as { deliveryId: string; reason?: string };
     const target = match.deliveries.find((d) => d.id === deliveryId);
     if (!target) return { status: 404, error: 'Delivery not found' };
     target.isVoided = true;
     target.correctionReason = reason ?? 'Undone by scorer';
-    const eventLog: MatchEventLog = {
+    voidedDeliveryId = target.id;
+    voidReason = target.correctionReason;
+    newEvent = {
       id: crypto.randomUUID(),
       matchId: match.id,
       inningsNumber: target.inningsNumber,
@@ -745,7 +1037,7 @@ export async function applyDeliveryAction(
       description: `Delivery #${target.sequenceNo} voided (${target.correctionReason}).`,
       createdAt: new Date().toISOString(),
     };
-    match.events.unshift(eventLog);
+    match.events.unshift(newEvent);
   } else if (action === 'edit_delivery') {
     const { deliveryId, updated, reason } = payload as {
       deliveryId: string;
@@ -759,15 +1051,17 @@ export async function applyDeliveryAction(
       ...updated,
       correctionReason: reason ?? 'Edited by scorer',
     };
-    match.events.unshift({
+    editedDelivery = match.deliveries[targetIdx];
+    newEvent = {
       id: crypto.randomUUID(),
       matchId: match.id,
-      inningsNumber: match.deliveries[targetIdx].inningsNumber,
+      inningsNumber: editedDelivery.inningsNumber,
       eventType: 'correction',
       title: 'Delivery Corrected',
-      description: `Delivery #${match.deliveries[targetIdx].sequenceNo} updated (${reason ?? 'Correction'}).`,
+      description: `Delivery #${editedDelivery.sequenceNo} updated (${reason ?? 'Correction'}).`,
       createdAt: new Date().toISOString(),
-    });
+    };
+    match.events.unshift(newEvent);
   } else if (action === 'nominate_double_trouble') {
     const nom = payload as DoubleTroubleNomination;
     const existing = match.doubleTroubleNominations ?? [];
@@ -798,7 +1092,7 @@ export async function applyDeliveryAction(
         configSnapshot: match.config.doubleTrouble ?? nom.configSnapshot,
       },
     ];
-    match.events.unshift({
+    newEvent = {
       id: crypto.randomUUID(),
       matchId: match.id,
       inningsNumber: nom.inningsNumber,
@@ -808,7 +1102,8 @@ export async function applyDeliveryAction(
         (match.config.doubleTrouble ?? nom.configSnapshot).targetRuns
       } runs).`,
       createdAt: new Date().toISOString(),
-    });
+    };
+    match.events.unshift(newEvent);
   }
 
   const computed = recomputeMatchState(match);
@@ -818,11 +1113,86 @@ export async function applyDeliveryAction(
   match.winnerSide = computed.winnerSide ?? undefined;
   match.updatedAt = new Date().toISOString();
 
-  db.matches[idx] = match;
-  writeLocalDB(db);
-
-  const sb = getSupabaseAdminClient();
   if (sb) {
+    if (newDelivery) {
+      const innLegalBefore = match.deliveries.filter(
+        (d) =>
+          d.inningsNumber === newDelivery!.inningsNumber &&
+          !d.isVoided &&
+          d.id !== newDelivery!.id &&
+          isLegalDelivery(d, match!.config)
+      ).length;
+      const bpo = Math.max(1, match.config.ballsPerOver);
+      const legal = isLegalDelivery(newDelivery, match.config);
+
+      await sb.from('deliveries').insert({
+        id: newDelivery.id,
+        match_id: match.id,
+        innings_number: newDelivery.inningsNumber,
+        sequence_no: newDelivery.sequenceNo,
+        idempotency_key: idempotencyKey,
+        over_number: Math.floor(innLegalBefore / bpo) + 1,
+        ball_in_over: (innLegalBefore % bpo) + 1,
+        striker_id: newDelivery.strikerId,
+        non_striker_id: newDelivery.nonStrikerId,
+        bowler_id: newDelivery.bowlerId,
+        runs_off_bat: newDelivery.runsOffBat,
+        extra_type: newDelivery.extraType,
+        extra_runs: newDelivery.extraRuns,
+        is_legal_delivery: legal,
+        is_boundary_four: Boolean(newDelivery.isBoundaryFour),
+        is_boundary_six: Boolean(newDelivery.isBoundarySix),
+        is_dead_ball: Boolean(newDelivery.isDeadBall),
+        ground_rule_event: newDelivery.groundRuleEvent ?? null,
+        commentary: newDelivery.commentary ?? null,
+        client_timestamp: newDelivery.clientTimestamp,
+      });
+
+      if (newDelivery.wicket) {
+        await sb.from('wickets').insert({
+          match_id: match.id,
+          delivery_id: newDelivery.id,
+          innings_number: newDelivery.inningsNumber,
+          dismissal_type: newDelivery.wicket.dismissalType,
+          dismissed_player_id: newDelivery.wicket.dismissedPlayerId,
+          bowler_id: newDelivery.wicket.bowlerId ?? newDelivery.bowlerId,
+          fielder_id: newDelivery.wicket.fielderId ?? null,
+          additional_runs: newDelivery.wicket.additionalRuns ?? 0,
+          is_retired_hurt: Boolean(newDelivery.wicket.isRetiredHurt),
+        });
+      }
+    }
+
+    if (voidedDeliveryId) {
+      await sb
+        .from('deliveries')
+        .update({ is_voided: true, correction_reason: voidReason })
+        .eq('id', voidedDeliveryId);
+    }
+
+    if (editedDelivery) {
+      await sb
+        .from('deliveries')
+        .update({
+          runs_off_bat: editedDelivery.runsOffBat,
+          extra_type: editedDelivery.extraType,
+          extra_runs: editedDelivery.extraRuns,
+          correction_reason: editedDelivery.correctionReason ?? null,
+        })
+        .eq('id', editedDelivery.id);
+    }
+
+    if (newEvent) {
+      await sb.from('match_events').insert({
+        id: newEvent.id,
+        match_id: match.id,
+        innings_number: newEvent.inningsNumber ?? null,
+        event_type: newEvent.eventType,
+        title: newEvent.title ?? null,
+        description: newEvent.description,
+      });
+    }
+
     await sb
       .from('matches')
       .update({
@@ -833,6 +1203,7 @@ export async function applyDeliveryAction(
         updated_at: match.updatedAt,
       })
       .eq('id', match.id);
+
     await sb
       .from('match_snapshots')
       .upsert(
@@ -844,6 +1215,9 @@ export async function applyDeliveryAction(
         },
         { onConflict: 'match_id' }
       );
+  } else if (localDb && localIdx !== -1) {
+    localDb.matches[localIdx] = match;
+    writeLocalDB(localDb);
   }
 
   return { status: 200, match };

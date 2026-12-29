@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
-import { applyDeliveryAction, authorizeScorer } from '@/lib/server/store';
+import { applyDeliveryAction, authorizeScorer, getMatchByIdOrPublicId } from '@/lib/server/store';
 import {
   deliveryInputSchema,
   doubleTroubleNominationSchema,
 } from '@/lib/validation/schemas';
 import { recomputeMatchState } from '@/lib/scoring-engine/engine';
+import { requireAdmin } from '@/lib/auth/admin';
 
 export async function POST(
   req: Request,
@@ -14,12 +15,20 @@ export async function POST(
   const token = req.headers.get('x-scoring-token');
   const deviceId = req.headers.get('x-device-id') ?? undefined;
 
-  const auth = await authorizeScorer(matchId, token, deviceId);
-  if (!auth.authorized || !auth.match) {
-    return NextResponse.json(
-      { error: auth.reason ?? 'Unauthorized scorer' },
-      { status: auth.match ? 403 : 404 }
-    );
+  const admin = await requireAdmin();
+  if (admin.authorized) {
+    const match = await getMatchByIdOrPublicId(matchId);
+    if (!match) {
+      return NextResponse.json({ error: 'Match not found' }, { status: 404 });
+    }
+  } else {
+    const auth = await authorizeScorer(matchId, token, deviceId);
+    if (!auth.authorized || !auth.match) {
+      return NextResponse.json(
+        { error: auth.reason ?? 'Unauthorized scorer' },
+        { status: auth.match ? 403 : 404 }
+      );
+    }
   }
 
   try {

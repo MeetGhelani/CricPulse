@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import type { MatchRecord } from '@/types/cricket';
+import { Select } from '@/components/ui/Select';
 
 export default function HistoryPage() {
   const [matches, setMatches] = useState<MatchRecord[]>([]);
@@ -47,16 +48,18 @@ export default function HistoryPage() {
             className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface)] text-sm"
           />
         </div>
-        <select
+        <Select
+          ariaLabel="Filter by match status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="min-h-[44px] px-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface)] text-sm"
-        >
-          <option value="all">All Statuses</option>
-          <option value="live">Live</option>
-          <option value="completed">Completed</option>
-          <option value="scheduled">Scheduled</option>
-        </select>
+          onChange={setStatusFilter}
+          className="sm:w-44"
+          options={[
+            { value: 'all', label: 'All Statuses' },
+            { value: 'live', label: 'Live' },
+            { value: 'completed', label: 'Completed' },
+            { value: 'scheduled', label: 'Scheduled' },
+          ]}
+        />
       </div>
 
       {/* Mobile Cards */}

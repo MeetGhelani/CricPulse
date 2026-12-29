@@ -9,6 +9,8 @@ import { createBaseConfig } from '@/lib/presets/default-presets';
 import { MatchConfigEditor } from '@/components/MatchConfigEditor';
 import { getOrCreateDeviceId, saveMatchLocal, saveScoringTokenLocal } from '@/lib/offline/idb';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { AdminGuard } from '@/components/AdminGuard';
 
 interface EditablePlayer {
   name: string;
@@ -314,30 +316,34 @@ function NewMatchContent() {
               className={inputCls}
             />
           </label>
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">Toss Winner</span>
-            <select
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
+              Toss Winner
+            </span>
+            <Select
+              ariaLabel="Toss winner"
               value={tossWinnerSide}
-              onChange={(e) => setTossWinnerSide(e.target.value as 'A' | 'B')}
-              className={inputCls}
-            >
-              <option value="A">{teamAName}</option>
-              <option value="B">{teamBName}</option>
-            </select>
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+              onChange={(v) => setTossWinnerSide(v as 'A' | 'B')}
+              options={[
+                { value: 'A', label: teamAName },
+                { value: 'B', label: teamBName },
+              ]}
+            />
+          </div>
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
               Toss Decision
             </span>
-            <select
+            <Select
+              ariaLabel="Toss decision"
               value={tossDecision}
-              onChange={(e) => setTossDecision(e.target.value as 'bat' | 'bowl')}
-              className={inputCls}
-            >
-              <option value="bat">Bat First</option>
-              <option value="bowl">Bowl First</option>
-            </select>
-          </label>
+              onChange={(v) => setTossDecision(v as 'bat' | 'bowl')}
+              options={[
+                { value: 'bat', label: 'Bat First' },
+                { value: 'bowl', label: 'Bowl First' },
+              ]}
+            />
+          </div>
         </div>
       </div>
 
@@ -373,20 +379,18 @@ function NewMatchContent() {
                 Team {t.side}
               </span>
               {teams.length > 0 && (
-                <select
-                  defaultValue=""
-                  onChange={(e) => applySavedTeam(t.side, e.target.value)}
-                  className="text-xs min-h-[36px] px-2.5 py-1 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)]"
-                >
-                  <option value="" disabled>
-                    Load saved team...
-                  </option>
-                  {teams.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.name}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  ariaLabel={`Load saved team for Team ${t.side}`}
+                  value=""
+                  placeholder="Load saved team..."
+                  className="w-48"
+                  onChange={(val) => applySavedTeam(t.side, val)}
+                  options={teams.map((st) => ({
+                    value: st.id,
+                    label: st.name,
+                    sublabel: st.shortName,
+                  }))}
+                />
               )}
             </div>
 
@@ -482,12 +486,14 @@ function NewMatchContent() {
 
 export default function NewMatchPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="p-8 text-sm text-[var(--cp-text-muted)]">Loading match builder...</div>
-      }
-    >
-      <NewMatchContent />
-    </Suspense>
+    <AdminGuard title="Admin Sign In Required to Create Matches">
+      <Suspense
+        fallback={
+          <div className="p-8 text-sm text-[var(--cp-text-muted)]">Loading match builder...</div>
+        }
+      >
+        <NewMatchContent />
+      </Suspense>
+    </AdminGuard>
   );
 }

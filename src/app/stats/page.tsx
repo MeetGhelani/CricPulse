@@ -1,7 +1,8 @@
+import React, { Suspense } from 'react';
 import { listMatches } from '@/lib/server/store';
 import { recomputeMatchState } from '@/lib/scoring-engine/engine';
 
-export default async function StatsPage() {
+async function StatsContent() {
   const matches = await listMatches();
   const batterTotals = new Map<
     string,
@@ -129,5 +130,17 @@ export default async function StatsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function StatsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-8 text-sm text-[var(--cp-text-muted)]">Loading statistics...</div>
+      }
+    >
+      <StatsContent />
+    </Suspense>
   );
 }
