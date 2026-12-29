@@ -273,19 +273,85 @@ export async function deletePreset(id: string): Promise<boolean> {
 export async function listTeams(): Promise<Team[]> {
   const sb = getSupabaseAdminClient();
   if (sb) {
-    const { data } = await sb.from('teams').select('*').order('created_at', { ascending: false });
+    const { data } = await sb
+      .from('teams')
+      .select('*, team_players(player_id, players(*))')
+      .order('created_at', { ascending: false });
     if (data) {
-      return data.map((t) => ({
-        id: t.id,
-        name: t.name,
-        shortName: t.short_name ?? t.name.slice(0, 3).toUpperCase(),
-        logoUrl: t.logo_url ?? undefined,
-        primaryColor: t.primary_color ?? '#C4900A',
-        players: [],
-      }));
+      return data.map((t) => {
+        const joined = (t.team_players ?? []) as Array<{
+          player_id: string;
+          players: {
+            id: string;
+            name: string;
+            jersey_number?: number | null;
+            batting_style?: string | null;
+            bowling_style?: string | null;
+            playing_role?: string | null;
+          } | null;
+        }>;
+        const players: Player[] = joined
+          .filter((tp) => tp.players)
+          .map((tp) => ({
+            id: tp.players!.id,
+            name: tp.players!.name,
+            jerseyNumber: tp.players!.jersey_number ?? undefined,
+            battingStyle: tp.players!.batting_style ?? undefined,
+            bowlingStyle: tp.players!.bowling_style ?? undefined,
+            playingRole: tp.players!.playing_role ?? undefined,
+          }));
+        return {
+          id: t.id,
+          name: t.name,
+          shortName: t.short_name ?? t.name.slice(0, 3).toUpperCase(),
+          logoUrl: t.logo_url ?? undefined,
+          primaryColor: t.primary_color ?? '#C4900A',
+          players,
+        };
+      });
     }
   }
   return readLocalDB().teams;
+}
+
+export async function addPlayerToTeam(teamId: string, playerId: string): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb
+      .from('team_players')
+      .upsert({ team_id: teamId, player_id: playerId }, { onConflict: 'team_id,player_id' });
+    if (!error) return true;
+    return false;
+  }
+  const db = readLocalDB();
+  const team = db.teams.find((t) => t.id === teamId);
+  const player = db.players.find((p) => p.id === playerId);
+  if (!team || !player) return false;
+  const list = team.players ?? [];
+  if (!list.some((p) => p.id === playerId)) {
+    team.players = [...list, player];
+    writeLocalDB(db);
+  }
+  return true;
+}
+
+export async function removePlayerFromTeam(teamId: string, playerId: string): Promise<boolean> {
+  const sb = getSupabaseAdminClient();
+  if (sb) {
+    const { error } = await sb
+      .from('team_players')
+      .delete()
+      .eq('team_id', teamId)
+      .eq('player_id', playerId);
+    if (!error) return true;
+    return false;
+  }
+  const db = readLocalDB();
+  const team = db.teams.find((t) => t.id === teamId);
+  if (!team) return false;
+  team.players = (team.players ?? []).filter((p) => p.id !== playerId);
+  writeLocalDB(db);
+  return true;
 }
 
 export async function createTeam(input: Omit<Team, 'id'>): Promise<Team> {

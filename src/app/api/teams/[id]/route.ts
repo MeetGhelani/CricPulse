@@ -1,6 +1,37 @@
 import { NextResponse } from 'next/server';
-import { deleteTeam } from '@/lib/server/store';
+import { addPlayerToTeam, deleteTeam, removePlayerFromTeam } from '@/lib/server/store';
 import { requireAdmin } from '@/lib/auth/admin';
+
+export async function PATCH(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const admin = await requireAdmin();
+  if (!admin.authorized) {
+    return NextResponse.json({ error: admin.error }, { status: admin.status });
+  }
+  const { id } = await params;
+  const body = await req.json().catch(() => null);
+  const action = body?.action;
+  const playerId = body?.playerId;
+  if (typeof playerId !== 'string' || !playerId) {
+    return NextResponse.json({ error: 'Missing playerId' }, { status: 400 });
+  }
+
+  if (action === 'add_player') {
+    const ok = await addPlayerToTeam(id, playerId);
+    if (!ok) return NextResponse.json({ error: 'Failed to add player to team' }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'remove_player') {
+    const ok = await removePlayerFromTeam(id, playerId);
+    if (!ok) return NextResponse.json({ error: 'Failed to remove player from team' }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
+
+  return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+}
 
 export async function DELETE(
   _req: Request,

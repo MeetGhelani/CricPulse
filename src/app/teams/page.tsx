@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Users } from 'lucide-react';
-import type { Team } from '@/types/cricket';
+import { Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import type { Player, Team } from '@/types/cricket';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { DeleteConfirmDialog } from '@/components/ui/DeleteConfirmDialog';
 import { AdminGuard } from '@/components/AdminGuard';
 
@@ -17,15 +19,21 @@ export default function TeamsPage() {
 
 function TeamsContent() {
   const [teams, setTeams] = useState<Team[]>([]);
+  const [allPlayers, setAllPlayers] = useState<Player[]>([]);
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');
   const [color, setColor] = useState('#C2410C');
   const [deleteTarget, setDeleteTarget] = useState<Team | null>(null);
+  const [rosterTeamId, setRosterTeamId] = useState<string | null>(null);
+  const [selectedPlayerId, setSelectedPlayerId] = useState('');
+  const [newPlayerName, setNewPlayerName] = useState('');
+  const [rosterBusy, setRosterBusy] = useState(false);
 
   const load = async () => {
-    const res = await fetch('/api/teams');
-    const data = await res.json();
-    setTeams(data.teams ?? []);
+    const [tRes, pRes] = await Promise.all([fetch('/api/teams'), fetch('/api/players')]);
+    const [tData, pData] = await Promise.all([tRes.json(), pRes.json()]);
+    setTeams(tData.teams ?? []);
+    setAllPlayers(pData.players ?? []);
   };
 
   useEffect(() => {
@@ -56,6 +64,66 @@ function TeamsContent() {
     }
     await load();
   };
+
+  const handleAddExistingPlayer = async () => {
+    if (!rosterTeamId || !selectedPlayerId) return;
+    setRosterBusy(true);
+    try {
+      await fetch(`/api/teams/${encodeURIComponent(rosterTeamId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'add_player', playerId: selectedPlayerId }),
+      });
+      setSelectedPlayerId('');
+      await load();
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const handleCreateAndAddPlayer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rosterTeamId || !newPlayerName.trim()) return;
+    setRosterBusy(true);
+    try {
+      const pRes = await fetch('/api/players', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newPlayerName.trim(), playingRole: 'All-rounder' }),
+      });
+      const pData = await pRes.json().catch(() => ({}));
+      const createdId = pData.player?.id;
+      if (createdId) {
+        await fetch(`/api/teams/${encodeURIComponent(rosterTeamId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'add_player', playerId: createdId }),
+        });
+      }
+      setNewPlayerName('');
+      await load();
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const handleRemovePlayer = async (teamId: string, playerId: string) => {
+    setRosterBusy(true);
+    try {
+      await fetch(`/api/teams/${encodeURIComponent(teamId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'remove_player', playerId }),
+      });
+      await load();
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const rosterTeam = teams.find((t) => t.id === rosterTeamId) ?? null;
+  const rosterPlayerIds = new Set((rosterTeam?.players ?? []).map((p) => p.id));
+  const availableToAdd = allPlayers.filter((p) => !rosterPlayerIds.has(p.id));
 
   return (
     <div className="space-y-6">
@@ -112,32 +180,167 @@ function TeamsContent() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {teams.map((t) => (
-          <div key={t.id} className="cp-card p-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold text-xs shrink-0"
-                style={{ backgroundColor: t.primaryColor || 'var(--cp-primary)' }}
-              >
-                {t.shortName}
-              </div>
-              <div className="min-w-0">
-                <div className="font-bold text-[var(--cp-text)] truncate">{t.name}</div>
-                <div className="text-xs text-[var(--cp-text-muted)] flex items-center gap-1">
-                  <Users className="w-3 h-3" /> {t.players?.length ?? 0} players
+          <div key={t.id} className="cp-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold text-xs shrink-0"
+                  style={{ backgroundColor: t.primaryColor || 'var(--cp-primary)' }}
+                >
+                  {t.shortName}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-bold text-[var(--cp-text)] truncate">{t.name}</div>
+                  <div className="text-xs text-[var(--cp-text-muted)] flex items-center gap-1">
+                    <Users className="w-3 h-3" /> {t.players?.length ?? 0} players
+                  </div>
                 </div>
               </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setRosterTeamId(t.id);
+                    setSelectedPlayerId('');
+                    setNewPlayerName('');
+                  }}
+                >
+                  <UserPlus className="w-3.5 h-3.5" /> Players
+                </Button>
+                <button
+                  type="button"
+                  aria-label={`Delete ${t.name}`}
+                  onClick={() => setDeleteTarget(t)}
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-[var(--cp-text-muted)] hover:text-[var(--cp-danger)] hover:bg-[var(--cp-danger)]/10 transition-colors cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              aria-label={`Delete ${t.name}`}
-              onClick={() => setDeleteTarget(t)}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[var(--cp-text-muted)] hover:text-[var(--cp-danger)] hover:bg-[var(--cp-danger)]/10 transition-colors cursor-pointer shrink-0"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+
+            {(t.players?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[var(--cp-border)]">
+                {(t.players ?? []).slice(0, 8).map((p) => (
+                  <span
+                    key={p.id}
+                    className="px-2 py-0.5 rounded bg-[var(--cp-surface-2)] text-[11px] font-medium text-[var(--cp-text)]"
+                  >
+                    {p.name}
+                  </span>
+                ))}
+                {(t.players?.length ?? 0) > 8 && (
+                  <span className="px-2 py-0.5 rounded bg-[var(--cp-surface-2)] text-[11px] text-[var(--cp-text-muted)]">
+                    +{(t.players?.length ?? 0) - 8} more
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>
+
+      <ResponsiveDialog
+        open={Boolean(rosterTeam)}
+        onClose={() => setRosterTeamId(null)}
+        title={rosterTeam ? `${rosterTeam.name} — Roster` : 'Team Roster'}
+      >
+        {rosterTeam && (
+          <div className="space-y-4 text-sm">
+            {/* Add existing player */}
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
+                Add Existing Player
+              </span>
+              <div className="flex gap-2">
+                <div className="flex-1 min-w-0">
+                  <Select
+                    ariaLabel="Select player to add"
+                    value={selectedPlayerId}
+                    onChange={setSelectedPlayerId}
+                    placeholder={
+                      availableToAdd.length > 0
+                        ? 'Choose a player...'
+                        : 'All players already added'
+                    }
+                    options={availableToAdd.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      sublabel: p.playingRole,
+                    }))}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  disabled={!selectedPlayerId || rosterBusy}
+                  onClick={handleAddExistingPlayer}
+                >
+                  Add
+                </Button>
+              </div>
+            </div>
+
+            {/* Or create & add new player */}
+            <form onSubmit={handleCreateAndAddPlayer} className="space-y-1.5">
+              <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
+                Or Create & Add New Player
+              </span>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newPlayerName}
+                  onChange={(e) => setNewPlayerName(e.target.value)}
+                  placeholder="Enter new player name..."
+                  className="flex-1 min-h-[42px] px-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-[var(--cp-text)]"
+                />
+                <Button type="submit" variant="secondary" disabled={!newPlayerName.trim() || rosterBusy}>
+                  <Plus className="w-4 h-4" /> Create
+                </Button>
+              </div>
+            </form>
+
+            {/* Current team roster */}
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
+                Team Players ({rosterTeam.players?.length ?? 0})
+              </span>
+              {(rosterTeam.players?.length ?? 0) === 0 ? (
+                <div className="p-3 rounded-lg bg-[var(--cp-surface-2)] text-xs text-[var(--cp-text-muted)]">
+                  No players in this team yet. Add players above.
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--cp-border)] border border-[var(--cp-border)] rounded-lg bg-[var(--cp-surface-2)] max-h-60 overflow-y-auto">
+                  {(rosterTeam.players ?? []).map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between px-3 py-2 text-xs sm:text-sm"
+                    >
+                      <div>
+                        <span className="font-semibold text-[var(--cp-text)]">{p.name}</span>
+                        {p.playingRole && (
+                          <span className="ml-2 text-[11px] text-[var(--cp-text-muted)]">
+                            {p.playingRole}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={rosterBusy}
+                        aria-label={`Remove ${p.name}`}
+                        onClick={() => handleRemovePlayer(rosterTeam.id, p.id)}
+                        className="p-1.5 rounded text-[var(--cp-text-muted)] hover:text-[var(--cp-danger)] hover:bg-[var(--cp-danger)]/10 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </ResponsiveDialog>
 
       <DeleteConfirmDialog
         open={Boolean(deleteTarget)}

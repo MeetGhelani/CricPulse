@@ -6,6 +6,9 @@ import { playFourSound, playSixSound, playWicketSound } from '@/lib/audio/sound-
 
 type Occasion = 'four' | 'six' | 'wicket';
 
+// Module-level guard so a delivery can never celebrate twice even across remounts
+const celebratedDeliveryKeys = new Set<string>();
+
 interface Particle {
   x: number;
   y: number;
@@ -205,6 +208,17 @@ export function CelebrationOverlay({ deliveries }: { deliveries: DeliveryEvent[]
         lastSeqRef.current = latest.sequenceNo;
       }
       return;
+    }
+
+    const deliveryKey = `${latest.matchId}:${latest.idempotencyKey || latest.id}`;
+    if (celebratedDeliveryKeys.has(deliveryKey)) {
+      lastSeqRef.current = latest.sequenceNo;
+      return;
+    }
+    celebratedDeliveryKeys.add(deliveryKey);
+    if (celebratedDeliveryKeys.size > 500) {
+      const first = celebratedDeliveryKeys.values().next().value;
+      if (first) celebratedDeliveryKeys.delete(first);
     }
 
     lastSeqRef.current = latest.sequenceNo;
