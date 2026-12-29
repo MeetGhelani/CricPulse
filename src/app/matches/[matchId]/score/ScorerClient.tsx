@@ -219,6 +219,7 @@ function ScorerContent({
       if (!match || !state || !strikerId || !bowlerId) return;
 
       const innState = state.innings[activeInnings];
+      if (innState?.isCompleted || state.status === 'completed') return;
       if (innState) {
         const check = validateBowlerSelection(innState, bowlerId, match.config);
         setBowlerWarning(check.valid ? '' : check.reason ?? 'Bowler restriction');
@@ -366,8 +367,15 @@ function ScorerContent({
 
   useEffect(() => {
     if (!authorized || showWicketModal || pendingExtra || showUndoConfirm || showBowlerModal) return;
+    const activeInn = state?.innings[activeInnings];
+    const locked = Boolean(activeInn?.isCompleted || state?.status === 'completed');
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key.toLowerCase() === 'u') {
+        setShowUndoConfirm(true);
+        return;
+      }
+      if (locked) return;
       if (['0', '1', '2', '3', '5'].includes(e.key)) {
         commitDelivery({ runsOffBat: Number(e.key) }, `${e.key} run(s)`);
       } else if (e.key === '4') {
@@ -382,9 +390,9 @@ function ScorerContent({
         );
       } else if (e.key.toLowerCase() === 'w') {
         setDismissedPlayerId(strikerId);
+        setIncomingBatterId('');
+        if (activeInn?.isFreeHit) setDismissalType('run_out');
         setShowWicketModal(true);
-      } else if (e.key.toLowerCase() === 'u') {
-        setShowUndoConfirm(true);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -465,6 +473,7 @@ function ScorerContent({
   }
 
   const inn = state.innings[activeInnings];
+  const isScoringLocked = Boolean(inn?.isCompleted || state.status === 'completed');
   const { battingSide, bowlingSide } = getInningsSides(
     activeInnings,
     match.tossWinnerSide ?? 'A',
@@ -653,7 +662,10 @@ function ScorerContent({
 
   return (
     <div className="h-[100dvh] overflow-hidden bg-[var(--cp-bg)] text-[var(--cp-text)] flex flex-col">
-      <CelebrationOverlay deliveries={match.deliveries} />
+      <CelebrationOverlay
+        deliveries={match.deliveries}
+        freeHitEnabled={match.config.bowling.freeHitOnNoBall}
+      />
       {/* Compact Match Header */}
       <header className="shrink-0 px-3 sm:px-6 h-12 sm:h-14 bg-[var(--cp-surface)] border-b border-[var(--cp-border)] flex items-center justify-between gap-2 z-20">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -725,26 +737,29 @@ function ScorerContent({
         <div className="lg:col-span-7 flex flex-col gap-2 sm:gap-3.5 min-h-0 overflow-visible">
           {/* Score Panel */}
           <div className="cp-card p-2.5 sm:p-5 space-y-1 sm:space-y-3 shrink-0">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--cp-primary)]">
+            <div className="min-h-[26px] flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--cp-primary)] truncate">
                 {battingTeam.name} Batting
               </span>
-              <div className="flex items-center gap-2 flex-wrap justify-end">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {inn?.incomingBatterId && inn.batters[inn.incomingBatterId] && (
-                  <span className="px-2 py-0.5 rounded bg-[var(--cp-success)]/15 text-[var(--cp-success)] text-[11px] font-bold">
+                  <span className="px-2 py-0.5 rounded bg-[var(--cp-success)]/15 text-[var(--cp-success)] text-[11px] font-bold whitespace-nowrap">
                     Coming Next: {inn.batters[inn.incomingBatterId].name}
                   </span>
                 )}
                 {inn?.isFreeHit && (
-                  <span className="px-2 py-0.5 rounded bg-[var(--cp-warning)]/15 text-[var(--cp-warning)] text-[11px] font-bold uppercase">
+                  <span className="px-2 py-0.5 rounded bg-[var(--cp-warning)]/15 text-[var(--cp-warning)] text-[11px] font-bold uppercase whitespace-nowrap">
                     Free Hit
                   </span>
                 )}
-                {feedback && (
-                  <span className="px-2 py-0.5 rounded bg-[var(--cp-success)]/15 text-[var(--cp-success)] text-[11px] font-bold">
-                    {feedback}
-                  </span>
-                )}
+                <span
+                  aria-live="polite"
+                  className={`px-2 py-0.5 rounded bg-[var(--cp-success)]/15 text-[var(--cp-success)] text-[11px] font-bold whitespace-nowrap transition-opacity duration-150 ${
+                    feedback ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                  }`}
+                >
+                  {feedback || '\u00A0'}
+                </span>
               </div>
             </div>
 
@@ -1032,59 +1047,85 @@ function ScorerContent({
         <div className="shrink-0 lg:col-span-5 cp-card p-2.5 sm:p-5 space-y-2 sm:space-y-3 z-10">
           <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[var(--cp-text-muted)]">
             <span>Scoring Controls</span>
-            <span className="hidden lg:inline font-normal">Keys: 0–6, W, U</span>
+            <span className="hidden lg:inline font-normal">
+              {isScoringLocked ? 'Locked (Undo to edit)' : 'Keys: 0–6, W, U'}
+            </span>
           </div>
+
+          {isScoringLocked && (
+            <div className="p-2.5 rounded-lg bg-[var(--cp-warning)]/15 border border-[var(--cp-warning)]/40 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-[var(--cp-text)]">
+                {state.status === 'completed'
+                  ? state.resultSummary || 'Match complete — scoring locked.'
+                  : `Innings ${activeInnings} complete (${inn?.closureReason?.replace(/_/g, ' ') || 'ended'}).`}
+              </span>
+              {state.status === 'completed' && (
+                <Link
+                  href={`/matches/${match.publicId}/scorecard`}
+                  className="font-bold text-[var(--cp-primary)] underline"
+                >
+                  Scorecard
+                </Link>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
             {[0, 1, 2, 3].map((r) => (
               <button
                 key={r}
                 type="button"
+                disabled={isScoringLocked}
                 onClick={() => commitDelivery({ runsOffBat: r }, `${r} run${r === 1 ? '' : 's'}`)}
-                className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all"
+                className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {r}
               </button>
             ))}
             <button
               type="button"
+              disabled={isScoringLocked}
               onClick={() =>
                 commitDelivery(
                   { runsOffBat: match.config.extras.boundaryFourRuns, isBoundaryFour: true },
                   'FOUR!'
                 )
               }
-              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all"
+              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {match.config.extras.boundaryFourRuns}
             </button>
             <button
               type="button"
+              disabled={isScoringLocked}
               onClick={() => commitDelivery({ runsOffBat: 5 }, '5 runs')}
-              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all"
+              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-surface-2)] hover:border-[var(--cp-primary)]/70 active:scale-[0.97] border border-[var(--cp-border)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               5
             </button>
             <button
               type="button"
+              disabled={isScoringLocked}
               onClick={() =>
                 commitDelivery(
                   { runsOffBat: match.config.extras.boundarySixRuns, isBoundarySix: true },
                   'SIX!'
                 )
               }
-              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all"
+              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-primary)] hover:bg-[var(--cp-primary-hover)] active:scale-[0.97] text-[var(--cp-primary-fg)] text-lg sm:text-xl font-black tabular-nums cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {match.config.extras.boundarySixRuns}
             </button>
             <button
               type="button"
+              disabled={isScoringLocked}
               onClick={() => {
                 setDismissedPlayerId(strikerId);
                 setIncomingBatterId('');
+                if (inn?.isFreeHit) setDismissalType('run_out');
                 setShowWicketModal(true);
               }}
-              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-danger)] hover:opacity-90 active:scale-[0.97] text-white text-xs sm:text-sm font-black uppercase cursor-pointer transition-all"
+              className="min-h-[44px] sm:min-h-[60px] rounded-xl bg-[var(--cp-danger)] hover:opacity-90 active:scale-[0.97] text-white text-xs sm:text-sm font-black uppercase cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Wicket
             </button>
@@ -1093,6 +1134,7 @@ function ScorerContent({
           <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-xs font-bold">
             <Button
               variant="outline"
+              disabled={isScoringLocked}
               className="min-h-[44px] rounded-xl"
               onClick={() => {
                 setPendingExtra('wide');
@@ -1103,6 +1145,7 @@ function ScorerContent({
             </Button>
             <Button
               variant="outline"
+              disabled={isScoringLocked}
               className="min-h-[44px] rounded-xl"
               onClick={() => {
                 setPendingExtra('no_ball');
@@ -1113,6 +1156,7 @@ function ScorerContent({
             </Button>
             <Button
               variant="outline"
+              disabled={isScoringLocked}
               className="min-h-[44px] rounded-xl"
               onClick={() => {
                 setPendingExtra('bye');
@@ -1123,6 +1167,7 @@ function ScorerContent({
             </Button>
             <Button
               variant="outline"
+              disabled={isScoringLocked}
               className="min-h-[44px] rounded-xl"
               onClick={() => {
                 setPendingExtra('leg_bye');
@@ -1133,6 +1178,7 @@ function ScorerContent({
             </Button>
             <Button
               variant="outline"
+              disabled={isScoringLocked}
               className="min-h-[44px] rounded-xl"
               onClick={() => commitDelivery({ isDeadBall: true }, 'Dead ball')}
             >
@@ -1156,6 +1202,11 @@ function ScorerContent({
         title="Record Wicket"
       >
         <div className="space-y-3 text-sm">
+          {inn?.isFreeHit && (
+            <div className="p-2.5 rounded-lg bg-[var(--cp-warning)]/15 border border-[var(--cp-warning)]/40 text-[var(--cp-warning)] text-xs font-bold">
+              FREE HIT ACTIVE — Only Run Out, Hit Ball Twice, or Obstructing Field allowed.
+            </div>
+          )}
           <div className="space-y-1">
             <span className="text-xs font-semibold text-[var(--cp-text-muted)] block">
               Dismissal Type
@@ -1165,7 +1216,12 @@ function ScorerContent({
               value={dismissalType}
               onChange={(v) => setDismissalType(v as DismissalType)}
               options={[
-                ...match.config.enabledDismissals.map((d) => ({
+                ...(inn?.isFreeHit
+                  ? match.config.enabledDismissals.filter((d) =>
+                      ['run_out', 'hit_ball_twice', 'obstructing_field', 'retired_out'].includes(d)
+                    )
+                  : match.config.enabledDismissals
+                ).map((d) => ({
                   value: d,
                   label: d.replace(/_/g, ' ').toUpperCase(),
                 })),

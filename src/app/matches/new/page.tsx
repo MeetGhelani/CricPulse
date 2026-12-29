@@ -472,6 +472,40 @@ function NewMatchContent() {
               ]}
             />
           </div>
+          <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] min-h-[44px] cursor-pointer">
+            <span className="text-xs font-semibold text-[var(--cp-text)]">
+              Free Hit on No-Ball
+            </span>
+            <input
+              type="checkbox"
+              checked={config.bowling.freeHitOnNoBall}
+              onChange={(e) =>
+                setConfig((prev) => ({
+                  ...prev,
+                  bowling: { ...prev.bowling, freeHitOnNoBall: e.target.checked },
+                }))
+              }
+              className="w-4 h-4 accent-[var(--cp-primary)] cursor-pointer"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-xs font-semibold text-[var(--cp-text-muted)]">
+              No-Ball Extra Runs
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={6}
+              value={config.extras.noBallRuns}
+              onChange={(e) =>
+                setConfig((prev) => ({
+                  ...prev,
+                  extras: { ...prev.extras, noBallRuns: Math.max(0, Number(e.target.value) || 0) },
+                }))
+              }
+              className={inputCls}
+            />
+          </label>
         </div>
       </div>
 

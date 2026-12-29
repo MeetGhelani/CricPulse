@@ -283,7 +283,10 @@ export function FullscreenClient({
       className="min-h-screen p-3.5 sm:p-8 lg:p-10 flex flex-col justify-start lg:justify-between gap-4 sm:gap-6 transition-colors duration-200"
       style={{ backgroundColor: t.bg, color: t.text }}
     >
-      <CelebrationOverlay deliveries={match.deliveries} />
+      <CelebrationOverlay
+        deliveries={match.deliveries}
+        freeHitEnabled={match.config.bowling.freeHitOnNoBall}
+      />
       {/* Top Bar */}
       <div
         className="flex items-center justify-between border-b pb-3 sm:pb-4 gap-2 sm:gap-3"
@@ -642,11 +645,21 @@ export function FullscreenClient({
           {/* Main Score & Crease */}
           <div className="my-auto py-2 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center">
         <div className="lg:col-span-6 space-y-2 sm:space-y-4">
-          <div
-            className="text-base sm:text-2xl lg:text-3xl font-extrabold uppercase tracking-wide"
-            style={{ color: t.accent2 ?? t.accent }}
-          >
-            {battingTeam.name} ({battingTeam.shortName})
+          <div className="flex items-center gap-3 flex-wrap">
+            <div
+              className="text-base sm:text-2xl lg:text-3xl font-extrabold uppercase tracking-wide"
+              style={{ color: t.accent2 ?? t.accent }}
+            >
+              {battingTeam.name} ({battingTeam.shortName})
+            </div>
+            {inn?.isFreeHit && (
+              <span
+                className="px-2.5 py-1 rounded-lg text-xs sm:text-base font-black uppercase tracking-wider"
+                style={{ backgroundColor: '#EA580C', color: '#ffffff' }}
+              >
+                FREE HIT
+              </span>
+            )}
           </div>
           <div className="text-5xl sm:text-8xl lg:text-9xl font-black tabular-nums tracking-tighter leading-none">
             {inn ? `${inn.totalRuns}/${inn.totalWickets}` : '0/0'}

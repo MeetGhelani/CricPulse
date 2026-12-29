@@ -62,7 +62,10 @@ export function PublicMatchClient({
 
   return (
     <div className="space-y-5">
-      <CelebrationOverlay deliveries={match.deliveries} />
+      <CelebrationOverlay
+        deliveries={match.deliveries}
+        freeHitEnabled={match.config.bowling.freeHitOnNoBall}
+      />
       {/* Top Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -73,6 +76,11 @@ export function PublicMatchClient({
             {state.status === 'live' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--cp-success)]/15 text-[var(--cp-success)] font-bold">
                 <Radio className="w-3 h-3" /> LIVE
+              </span>
+            )}
+            {inn?.isFreeHit && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded bg-[var(--cp-warning)]/15 text-[var(--cp-warning)] font-bold uppercase">
+                FREE HIT
               </span>
             )}
           </div>

@@ -1494,6 +1494,17 @@ export async function applyDeliveryAction(
     if (duplicate) {
       return { status: 409, match, error: 'Duplicate idempotencyKey' };
     }
+    const preState = recomputeMatchState(match);
+    if (
+      preState.innings[delivery.inningsNumber]?.isCompleted ||
+      preState.status === 'completed'
+    ) {
+      return {
+        status: 400,
+        match,
+        error: 'Innings is already completed; undo last ball to modify.',
+      };
+    }
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const deliveryId = uuidRegex.test(delivery.id) ? delivery.id : crypto.randomUUID();
     newDelivery = { ...delivery, id: deliveryId, matchId: match.id, idempotencyKey };
